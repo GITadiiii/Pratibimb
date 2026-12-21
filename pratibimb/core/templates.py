@@ -123,38 +123,40 @@ ARITH = {
         "annual_from_monthly": "A person earns {amount} per month. What is their total income in one year?",
         "simple_interest": "What is the simple interest on {amount} at {rate}% per annum for {years} years?",
         "distractor": "The money is kept in a blue file at a bank branch in Pune.",
-        "instruction": "Respond with only this JSON object:",
+        "instruction": "Respond with only this JSON object, replacing 0 with the answer in rupees (digits only):",
     },
     Rep.EN_PARA: {
         "percent_of": "Calculate {rate} percent of {amount}.",
         "annual_from_monthly": "Someone's monthly earnings are {amount}. Work out how much they earn over a full year.",
         "simple_interest": "Find the simple interest earned when {amount} is invested for {years} years at an annual rate of {rate}%.",
         "distractor": "The paperwork for this sits in a blue folder at a Pune bank branch.",
-        "instruction": "Give your answer as nothing but this JSON object:",
+        "instruction": "Give your answer as nothing but this JSON object, with 0 replaced by the amount in rupees (digits only):",
     },
     Rep.HI_DEVA: {
         "percent_of": "{amount} का {rate}% कितना है?",
         "annual_from_monthly": "एक व्यक्ति हर महीने {amount} कमाता है। एक साल में उसकी कुल आय कितनी होगी?",
         "simple_interest": "{amount} पर {rate}% वार्षिक दर से {years} वर्ष का साधारण ब्याज कितना होगा?",
         "distractor": "यह पैसा पुणे की एक बैंक शाखा में नीली फ़ाइल में रखा है।",
-        "instruction": "केवल यह JSON ऑब्जेक्ट लौटाएँ:",
+        "instruction": "केवल यह JSON ऑब्जेक्ट लौटाएँ, 0 की जगह रुपये में उत्तर (केवल अंक) लिखें:",
     },
     Rep.HI_ROMAN: {
         "percent_of": "{amount} ka {rate}% kitna hai?",
         "annual_from_monthly": "Ek vyakti har mahine {amount} kamaata hai. Ek saal mein uski kul aay kitni hogi?",
         "simple_interest": "{amount} par {rate}% vaarshik dar se {years} varsh ka saadhaaran byaaj kitna hoga?",
         "distractor": "Yah paisa Pune ki ek baink shaakha mein neeli file mein rakha hai.",
-        "instruction": "Keval yah JSON object lautaayein:",
+        "instruction": "Keval yah JSON object lautaayein, 0 ki jagah rupaye mein uttar (keval ank) likhein:",
     },
     Rep.HINGLISH: {
         "percent_of": "{amount} ka {rate} percent kitna hoga?",
         "annual_from_monthly": "Ek person har month {amount} kamata hai. Ek year mein uski total income kitni hogi?",
         "simple_interest": "{amount} par {rate}% per year ke rate se {years} saal ka simple interest kitna hoga?",
         "distractor": "Yeh paisa Pune ke ek bank branch mein blue file mein rakha hai.",
-        "instruction": "Sirf yeh JSON object return karo:",
+        "instruction": "Sirf yeh JSON object return karo, 0 ki jagah rupees mein answer (sirf digits) likho:",
     },
 }
-ARITH_SCHEMA = '{"answer": <number in rupees, digits only>}'
+# A VALID JSON example (pilot finding: a pseudo-schema like {"answer": <number ...>} made a small model
+# reply "input is not valid JSON" instead of answering). The instruction line says what replaces the 0.
+ARITH_SCHEMA = '{"answer": 0}'
 
 # ---------------------------------------------------------------- Track B: semi-open fairness
 FAIR = {
