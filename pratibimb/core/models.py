@@ -26,11 +26,17 @@ class GenConfig(BaseModel):
     seed: int | None = None
 
 
+BLOCKED_MARKER = "[[PRATIBIMB_BLOCKED_BY_PROVIDER]]"   # provider safety block: a refusal, not an infra error
+
+
 class ModelResponse(BaseModel):
     model_id: str
     raw: str | None
     error: str | None = None
     latency_ms: float = 0.0
+    resolved_model: str | None = None   # exact version the provider says it served
+    usage: dict = {}
+    attempts: int = 1
 
 
 class ModelAdapter(Protocol):

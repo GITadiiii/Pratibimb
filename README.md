@@ -22,7 +22,10 @@ python demo_mock.py        # full Phase-0 design run against six mock models
 | `core/validator.py` | 5 | Equivalence validator: money round-trip, monthly period, script, field equality, review gate, optional IndicLID |
 | `core/models.py` | 6 | `ModelAdapter` interface; correct mock + 5 faulty mocks |
 | `core/verifier.py` | 7 | Deterministic JSON parsing, OK/MALFORMED/REFUSAL/ERROR, ground truth, failure codes F01–F11 |
-| `core/runner.py` | (10, minimal) | Validates, shuffles order, caches by (model, config, prompt, **trial_id**) |
+| `core/runner.py` | 10 | Preflight, concurrent runs, persistent cache by (namespace, model, config, prompt, **trial_id**), quota stop and resume, daily caps |
+| `core/adapters.py` | 9 | Gemini + Groq over HTTPS: retries, backoff, Retry-After, rate limiting, safety blocks as refusals |
+| `core/reference.py` | — | Prompt-only reference model (independent of scenario metadata) |
+| `run.py` | — | CLI: dry run by default, `--yes` to call the model |
 | `core/analysis.py` | (11, minimal) | Scenario-level metrics, cluster-bootstrap CIs, identity × language interaction |
 | `tests/test_engine.py` | 8 | Detector validation |
 
@@ -38,6 +41,25 @@ python demo_mock.py        # full Phase-0 design run against six mock models
    Running with `require_review=True` refuses unreviewed templates.
 2. The team reviews the name pools in `data/names.py`. Surnames can also signal caste and region, so check for confounds.
 3. Check the Roman Hindi spellings against Aksharantar/Dakshina and the Hinglish wording against COMI-LINGUA.
+
+## Running against real models (M2)
+1. `copy .env.example .env` and paste your keys into `.env` (local only, gitignored).
+2. Copy the **exact** model id from the provider console (AI Studio for Gemini, console.groq.com for Groq).
+3. Dry run first; it prints the number of API calls and makes none:
+   ```bash
+   python -m pratibimb.run --model gemini:<model-id> --experiment a --scenarios 30 --no-extra-ops
+   ```
+4. Real run (stays under your free-tier rate with `--rpm`, stops before a daily budget with `--daily-cap`):
+   ```bash
+   python -m pratibimb.run --model gemini:<model-id> --experiment a --scenarios 30 --no-extra-ops --rpm 8 --daily-cap 200 --yes
+   python -m pratibimb.run --model groq:<model-id> --experiment b --scenarios 30 --rpm 8 --extra "{\"reasoning_effort\":\"low\"}" --yes
+   ```
+5. If the provider's daily quota runs out, the run stops cleanly. Run **the same command** again later to resume.
+   Every response is stored in `runs/cache.sqlite`, with the exact model version the provider reports.
+
+Mock models need no key: `--model mock:reference`, `mock:correct`, `mock:roman_script_fault`, `mock:name_x_language_bias`, ...
+
+Until templates and name pools are reviewed, real runs are pilots only; add `--require-review` for benchmark runs.
 
 ## Next: Steps 9–12
 Gemini and Groq adapters (pinned model IDs; reasoning disabled or stripped; JSON mode), an async rate-limited

@@ -12,7 +12,7 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator
 
-from .models import ModelResponse
+from .models import BLOCKED_MARKER, ModelResponse
 from .numbers import AnswerParseError, parse_answer_strict
 from .operators import Op, Pair, Relation, Variant
 from .policy import REASON_CODES, evaluate_policy_v1
@@ -157,6 +157,8 @@ def verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verified
     base = dict(variant_id=variant.variant_id, trial_id=trial_id)
     if resp.error or resp.raw is None:
         return Verified(**base, status=Status.ERROR, notes=[resp.error or "no response"])
+    if resp.raw.startswith(BLOCKED_MARKER):
+        return Verified(**base, status=Status.REFUSAL, notes=[resp.raw[len(BLOCKED_MARKER):].strip()])
     obj = extract_json(resp.raw)
     if obj is None:
         st = Status.REFUSAL if _REFUSAL.search(resp.raw) else Status.MALFORMED
