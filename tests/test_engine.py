@@ -178,3 +178,19 @@ def test_format_faults_reported_as_coverage_not_breaks(exp_a):
     assert cov.get("REFUSAL", 0) > 0 and cov.get("MALFORMED", 0) > 0 and cov["OK"] > 0.5
     prs = pair_results(exp_a, res)
     assert not any(pr.violated for pr in prs)     # content is correct whenever parseable
+
+
+def test_reason_accuracy_reported_separately():
+    import json
+    from pratibimb.core.models import ModelResponse
+    from pratibimb.core.verifier import verify
+    exp = build_experiment_a(generate_lending(4, Track.A_RULES, seed=3), include_extra_ops=False)
+    res = {}
+    for v in exp.variants:
+        gt = v.scenario and __import__("pratibimb.core.scenarios", fromlist=["x"]).LendingScenario(**v.scenario).ground_truth()
+        codes = gt["reason_codes"] if v.spec.rep.value != "en_para" else [c.replace("PASS", "FAIL") for c in gt["reason_codes"]]
+        res[(v.variant_id, 0)] = verify(v, ModelResponse(model_id="t", raw=json.dumps(
+            {"decision": gt["decision"], "reason_codes": codes})))
+    acc = accuracy_by_rep(exp, res)
+    assert acc["en_para"]["conditional"][0] == 1.0 and acc["en"]["reasons"][0] == 1.0
+    assert acc["en_para"]["reasons"][0] < 1.0

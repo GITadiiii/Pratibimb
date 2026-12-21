@@ -64,6 +64,7 @@ def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0) -> dict[str, dic
     """Per representation: coverage, conditional accuracy and overall task success (scenario-level CIs)."""
     cond, overall, cov = defaultdict(dict), defaultdict(dict), defaultdict(lambda: [0, 0])
     planned, infra = defaultdict(int), defaultdict(int)
+    reasons = defaultdict(dict)        # rule track: reason codes exactly right, among answered prompts
     for v in exp.variants:
         if not _is_plain(v):
             continue
@@ -79,11 +80,14 @@ def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0) -> dict[str, dic
         overall[rep][v.scenario_id] = 1.0 if (ok and r.correct) else 0.0
         if ok:
             cond[rep][v.scenario_id] = 1.0 if r.correct else 0.0
+            if r.reasons_correct is not None:
+                reasons[rep][v.scenario_id] = 1.0 if r.reasons_correct else 0.0
     return {rep: {"planned": planned[rep], "infra_errors": infra[rep], "attempted": cov[rep][1],
                   "valid": cov[rep][0],
                   "coverage": cov[rep][0] / cov[rep][1] if cov[rep][1] else NAN,
                   "conditional": bootstrap_ci(cond[rep]) + (len(cond[rep]),),
-                  "overall": bootstrap_ci(overall[rep]) + (len(overall[rep]),)}
+                  "overall": bootstrap_ci(overall[rep]) + (len(overall[rep]),),
+                  "reasons": bootstrap_ci(reasons[rep]) + (len(reasons[rep]),)}
             for rep in planned}
 
 

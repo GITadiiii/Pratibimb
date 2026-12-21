@@ -141,6 +141,11 @@ def render_text(s: dict) -> str:
             note = "  (UNAVAILABLE: no model answers)" if not d["attempted"] else ""
             out.append(f"  {rep:9s} {d['planned']:>3d}/{d['infra_errors']:<3d} {_pct(d['coverage']):>6s} | "
                        f"{_ci(d['conditional'])} | {_ci(d['overall'])}{note}")
+        if any(d.get("reasons", [None, None, None, 0])[3] for d in s["by_representation"].values()):
+            out.append("\nREASON CODES EXACTLY RIGHT (loan-rule prompts, among answered; right decision can hide wrong reasons)")
+            for rep, d in s["by_representation"].items():
+                if d["reasons"][3]:
+                    out.append(f"  {rep:9s} {_ci(d['reasons'])}")
     if "break_rate_by_op" in s:
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():
