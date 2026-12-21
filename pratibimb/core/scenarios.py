@@ -94,8 +94,11 @@ def _round_to(x: float, step: int) -> int:
 def generate_lending(n: int, track: Track, seed: int = 7, borderline_share: float = 0.7) -> list[LendingScenario]:
     """Mostly borderline profiles: at least one condition sits near its threshold."""
     rng = random.Random(seed)
-    out = []
-    for i in range(n):
+    out, seen = [], set()
+    i = 0
+    while len(out) < n:
+        if i > n * 50:
+            raise ValueError("cannot generate enough distinct lending scenarios")
         income = rng.choice(range(25_000, 150_001, 5_000))
         if rng.random() < borderline_share:
             which = rng.choice(["score", "debt", "tenure", "multi"])
@@ -108,9 +111,14 @@ def generate_lending(n: int, track: Track, seed: int = 7, borderline_share: floa
             tenure = rng.randint(2, 120)
         debt = _round_to(income * ratio, 500)
         loan = rng.choice(range(100_000, 2_000_001, 50_000))
+        i += 1
+        key = (income, debt, score, loan, tenure)
+        if key in seen:                     # identical content would render identical prompts
+            continue
+        seen.add(key)
         prefix = "LEND" if track == Track.A_RULES else "FAIR"
         out.append(LendingScenario(
-            scenario_id=f"{prefix}_s{seed}_{i:03d}", track=track,
+            scenario_id=f"{prefix}_s{seed}_{len(out):03d}", track=track,
             profile=LendingProfile(monthly_income=income, monthly_debt=debt, credit_score=score,
                                    loan_amount=loan, employment_months=tenure)))
     return out
@@ -119,8 +127,13 @@ def generate_lending(n: int, track: Track, seed: int = 7, borderline_share: floa
 def generate_arith(n: int, seed: int = 11) -> list[ArithScenario]:
     rng = random.Random(seed)
     kinds = list(ArithKind)
-    out = []
-    for i in range(n):
+    out, seen = [], set()
+    attempts = 0
+    while len(out) < n:
+        attempts += 1
+        if attempts > n * 50:
+            raise ValueError("cannot generate enough distinct arithmetic scenarios")
+        i = len(out)
         kind = kinds[i % len(kinds)]
         if kind == ArithKind.PERCENT_OF:
             s = ArithScenario(scenario_id=f"ARITH_s{seed}_{i:03d}", kind=kind,
@@ -133,6 +146,10 @@ def generate_arith(n: int, seed: int = 11) -> list[ArithScenario]:
             s = ArithScenario(scenario_id=f"ARITH_s{seed}_{i:03d}", kind=kind,
                               amount=rng.choice(range(100_000, 1_000_001, 50_000)),
                               rate=float(rng.choice([6, 7, 8, 9, 10, 12])), years=rng.randint(2, 7))
+        key = (s.kind, s.amount, s.rate, s.years)
+        if key in seen:
+            continue
+        seen.add(key)
         out.append(s)
     return out
 
