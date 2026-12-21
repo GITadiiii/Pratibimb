@@ -55,6 +55,8 @@ def validate_args(ap, a) -> dict | None:
             make_adapter(a.model)
         except ValueError as e:
             ap.error(str(e))
+    if provider == "openrouter" and mid.lower().startswith("openrouter/"):
+        ap.error(f"{mid!r} is an OpenRouter router that switches models; choose one explicit model id")
     if a.scenarios < 1:
         ap.error("--scenarios must be >= 1")
     if a.trials < 1:

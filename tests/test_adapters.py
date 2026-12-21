@@ -253,3 +253,13 @@ def test_openrouter_free_daily_limit_stops(exp):
     o = OpenRouterAdapter("m:free", api_key="k", transport=lambda *a: api_msg, retry=NOSLEEP)
     _, rep = run_with_report(exp, o)
     assert rep.stopped_reason == "quota"
+
+
+@pytest.mark.parametrize("mid", ["openrouter/auto", "openrouter/free"])
+def test_openrouter_routers_rejected(mid):
+    from pratibimb.core.adapters import OpenRouterAdapter
+    with pytest.raises(ValueError):
+        OpenRouterAdapter(mid, api_key="k")
+    from pratibimb.run import main
+    with pytest.raises(SystemExit):
+        main(["--model", f"openrouter:{mid}", "--experiment", "a"])

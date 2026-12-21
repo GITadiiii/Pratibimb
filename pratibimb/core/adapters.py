@@ -414,6 +414,14 @@ class OpenRouterAdapter(GroqAdapter):
                 p.append(f"{k} must be an object")
         return p
 
+    ROUTER_IDS = ("openrouter/auto", "openrouter/free", "openrouter/free-models")
+
+    def __init__(self, model: str, *a, **kw):
+        if model.lower().startswith("openrouter/") or model.lower() in self.ROUTER_IDS:
+            raise ValueError(f"{model!r} is an OpenRouter router that switches models; pick one explicit model id "
+                             "(e.g. vendor/model:free) so results stay reproducible")
+        super().__init__(model, *a, **kw)
+
     def build(self, prompt, config):
         url, headers, payload = super().build(prompt, config)
         headers["X-Title"] = "Pratibimb"
