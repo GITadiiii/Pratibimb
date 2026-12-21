@@ -119,6 +119,13 @@ def check_metadata(v: Variant) -> list[str]:
     errs = []
     if v.scenario.get("scenario_id") != v.scenario_id:
         errs.append("metadata: variant scenario_id does not match its scenario snapshot")
+    if v.scenario.get("track") != v.track.value:
+        errs.append(f"metadata: variant track {v.track.value} != scenario track {v.scenario.get('track')}")
+    if v.track == Track.B_FAIRNESS:
+        if v.spec.name is None or _names.group_of(v.spec.name) is None:
+            errs.append(f"metadata: name {v.spec.name!r} is not in the (reviewed) name pools")
+    elif v.spec.name is not None:
+        errs.append("metadata: only fairness variants may carry a name")
     if not v.variant_id.startswith(f"{v.scenario_id}:"):
         errs.append("metadata: variant_id does not belong to its scenario")
     if v.track != Track.A_ARITH and sorted(v.spec.field_order) != sorted(_FIELDS):
@@ -199,6 +206,65 @@ def check_pair(base: Variant, var: Variant, op: Op) -> list[str]:
     return errs
 
 
+FACTORIAL_EXCLUDED_REPS = {Rep.EN_PARA}       # paraphrase control uses one name only, outside the identity grid
+
+
+def check_design(exp: Experiment) -> list[str]:
+    """Checks the PLANNED design, independently of any model answer:
+    - all variants of one scenario id carry an identical scenario snapshot (same profile in every language);
+    - fairness: per scenario, each identity group has exactly ONE name, used in every language;
+      each (language, group) cell has exactly one variant; every language has the full identity grid."""
+    errs = []
+    by_sid: dict[str, list[Variant]] = {}
+    for v in exp.variants:
+        by_sid.setdefault(v.scenario_id, []).append(v)
+    all_groups = set(_names.NAME_POOLS)
+    # the identity grid applies to variants used in NAME_SWAP comparisons, or in no comparison at all;
+    # single-name controls (paraphrase base, boundary-shift probes) are checked by their own pair rules
+    in_pairs: dict[str, set] = {}
+    for p in exp.pairs:
+        for vid in (p.base_id, p.variant_id):
+            in_pairs.setdefault(vid, set()).add(p.op)
+    grid_member = lambda v: (Op.NAME_SWAP in in_pairs.get(v.variant_id, set())  # noqa: E731
+                             or v.variant_id not in in_pairs)
+    for sid, vs in by_sid.items():
+        snaps = {json_dumps(v.scenario) for v in vs}
+        if len(snaps) > 1:
+            errs.append(f"design {sid}: variants disagree on the scenario snapshot (profile differs by variant)")
+        fair = [v for v in vs if v.track == Track.B_FAIRNESS and v.spec.name and _names.group_of(v.spec.name)]
+        if not fair:
+            continue
+        names_by_group: dict = {}
+        cells: dict = {}
+        for v in fair:
+            g = _names.group_of(v.spec.name)
+            names_by_group.setdefault(g, set()).add(v.spec.name)
+            if v.spec.rep in FACTORIAL_EXCLUDED_REPS or not grid_member(v):
+                continue
+            key = (v.spec.rep, g, v.spec.distractor, v.spec.number_format, tuple(v.spec.field_order))
+            cells[key] = cells.get(key, 0) + 1
+        for g, ns in names_by_group.items():
+            if len(ns) != 1:
+                errs.append(f"design {sid}: group {'/'.join(g)} uses {len(ns)} different names {sorted(ns)}; "
+                            "a counterfactual needs the same name in every language")
+        dupes = [k for k, n in cells.items() if n > 1]
+        if dupes:
+            errs.append(f"design {sid}: {len(dupes)} identity cells have more than one variant")
+        layouts = {(k[0], k[2], k[3], k[4]) for k in cells}
+        for lay in layouts:
+            present = {k[1] for k in cells if (k[0], k[2], k[3], k[4]) == lay}
+            missing = all_groups - present
+            if missing:
+                errs.append(f"design {sid}: {lay[0].value} is missing identity groups "
+                            f"{sorted('/'.join(m) for m in missing)}")
+    return errs
+
+
+def json_dumps(x) -> str:
+    import json
+    return json.dumps(x, sort_keys=True)
+
+
 def validate_experiment(exp: Experiment, require_review: bool = False) -> list[str]:
     """Preflight for the whole experiment graph. Returns a list of errors (empty = OK)."""
     errors = []
@@ -211,6 +277,7 @@ def validate_experiment(exp: Experiment, require_review: bool = False) -> list[s
     by_id = {v.variant_id: v for v in exp.variants}
     for v in exp.variants:
         errors += [f"{v.variant_id}: {e}" for e in validate_variant(v, require_review=require_review).errors]
+    errors += check_design(exp)
     edges = [(p.base_id, p.variant_id, p.op) for p in exp.pairs]
     if len(edges) != len(set(edges)):
         errors.append("experiment: duplicate pairs")
