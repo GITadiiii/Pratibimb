@@ -237,13 +237,32 @@ def test_openrouter_and_ollama_adapters(exp):
     assert rep.complete and all(v.correct for v in res.values())
     url, headers, payload = api.seen[0]
     assert url == "https://openrouter.ai/api/v1/chat/completions" and headers["Authorization"] == "Bearer k"
-    api2 = FakeAPI("groq")
-    lo = OllamaAdapter("gemma3:4b", transport=api2, retry=NOSLEEP)
+
+    seen = []
+
+    def ollama_api(url, headers, body, timeout):
+        p = json.loads(body)
+        seen.append((url, headers, p, timeout))
+        text = json.dumps(REF.answer(p["messages"][0]["content"]))
+        return HttpResult(200, {}, json.dumps({"model": p["model"], "message": {"role": "assistant", "content": text},
+                                               "done_reason": "stop", "eval_count": 12}))
+    lo = OllamaAdapter("qwen3:4b", transport=ollama_api)
     res2, rep2 = run_with_report(exp, lo)
-    assert rep2.complete and all(v.correct for v in res2.values())
-    url2, headers2, payload2 = api2.seen[0]
-    assert url2.endswith("/v1/chat/completions") and "Authorization" not in headers2
-    assert payload2["model"] == "gemma3:4b"
+    assert rep2.complete and all(v.correct for v in res2.values()) and rep2.resolved_models == ["qwen3:4b"]
+    url2, headers2, payload2, timeout2 = seen[0]
+    assert url2.endswith("/api/chat") and "Authorization" not in headers2 and timeout2 == 300.0
+    assert payload2["think"] is False and payload2["format"] == "json" and payload2["stream"] is False
+    assert payload2["options"]["temperature"] == 0.0 and payload2["options"]["num_predict"] == 400
+
+
+def test_ollama_truncation_and_think_flag():
+    from pratibimb.core.adapters import OllamaAdapter
+    body = json.dumps({"model": "m", "message": {"content": '{"answer": 50000}'}, "done_reason": "length"})
+    a = OllamaAdapter("m", transport=lambda *x: HttpResult(200, {}, body), extra_params={"think": True})
+    r = a.generate("p", GenConfig())
+    assert r.provider_flag == "truncated" and a.build("p", GenConfig())[2]["think"] is True
+    with pytest.raises(ValueError):
+        OllamaAdapter("m", extra_params={"think": "yes"})
 
 
 def test_openrouter_free_daily_limit_stops(exp):

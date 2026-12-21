@@ -433,34 +433,56 @@ class OpenRouterAdapter(GroqAdapter):
         return url, headers, payload
 
 
-class OllamaAdapter(GroqAdapter):
-    """Local open models through Ollama's OpenAI-compatible endpoint (no key, no quota, fully reproducible).
-    Model id = the Ollama tag you pulled, e.g. 'gemma3:4b' or 'qwen3:8b'. Set OLLAMA_URL to change the host."""
+class OllamaAdapter(_HttpAdapter):
+    """Local open models through Ollama's native /api/chat endpoint (no key, no quota, fully reproducible).
+    Model id = the Ollama tag you pulled, e.g. 'qwen3:4b' or 'gemma3:4b'. Set OLLAMA_URL to change the host.
+    Thinking is OFF by default (think=false): on a CPU, hidden reasoning can take minutes per answer.
+    Pass --extra '{"think": true}' to switch it on. Default timeout is 300 s (local CPU inference)."""
     provider = "ollama"
     env_key = ""
-    allowed_extra = frozenset({"top_p", "top_k", "num_ctx", "reasoning_effort"})
+    allowed_extra = frozenset({"think", "top_p", "top_k", "num_ctx"})
 
     def __init__(self, model: str, api_key: str | None = None, **kw):
+        if "retry" not in kw or kw["retry"] is None:
+            kw["retry"] = RetryPolicy(timeout=300.0)
         super().__init__(model, api_key=api_key or "local-ollama", **kw)
         base = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
-        self.url = f"{base}/v1/chat/completions"
+        self.url = f"{base}/api/chat"
 
     @classmethod
     def validate_extra(cls, extra: dict) -> list[str]:
         p = []
+        if "think" in extra and not isinstance(extra["think"], bool):
+            p.append("think must be true/false")
         if "top_p" in extra and not _num_in(extra["top_p"], 0, 1):
             p.append("top_p must be a number in [0, 1]")
         for k in ("top_k", "num_ctx"):
             if k in extra and not (_is_int(extra[k]) and extra[k] >= 1):
                 p.append(f"{k} must be an integer >= 1")
-        if "reasoning_effort" in extra and extra["reasoning_effort"] not in ("none", "low", "medium", "high"):
-            p.append("reasoning_effort must be none/low/medium/high")
         return p
 
     def build(self, prompt, config):
-        url, headers, payload = super().build(prompt, config)
-        headers.pop("Authorization", None)
-        return self.url, headers, payload
+        options = {k: v for k, v in self.extra.items() if k in ("top_p", "top_k", "num_ctx")}
+        options.update({"temperature": config.temperature, "num_predict": config.max_tokens})
+        if config.seed is not None:
+            options["seed"] = config.seed
+        payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}], "stream": False,
+                   "format": "json", "think": bool(self.extra.get("think", False)), "options": options}
+        return self.url, {"Content-Type": "application/json"}, payload
+
+    def parse(self, data):
+        msg = data.get("message")
+        if not isinstance(msg, dict):
+            raise ValueError("no message")
+        text = msg.get("content") or ""
+        if not isinstance(text, str):
+            raise ValueError("unexpected content type")
+        fr = data.get("done_reason")
+        flag = "truncated" if fr == "length" else (None if fr in (None, "stop") else "abnormal")
+        usage = {k: data[k] for k in ("prompt_eval_count", "eval_count", "total_duration", "load_duration")
+                 if k in data}
+        return ModelResponse(model_id=self.model_id, raw=text, resolved_model=data.get("model"), usage=usage,
+                             finish_reason=fr, provider_flag=flag)
 
     def fingerprint(self, config):
         url, _, payload = self.build("<<PROMPT>>", config)

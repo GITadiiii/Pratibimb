@@ -82,6 +82,8 @@ def validate_args(ap, a) -> dict | None:
         ap.error("--smoke-limit must be >= 1")
     if not (math.isfinite(a.temperature) and 0 <= a.temperature <= 2):
         ap.error("--temperature must be between 0 and 2")
+    if a.timeout is not None and not (math.isfinite(a.timeout) and 1 <= a.timeout <= 3600):
+        ap.error("--timeout must be between 1 and 3600 seconds")
     if a.rpm is not None and not (math.isfinite(a.rpm) and a.rpm > 0):
         ap.error("--rpm must be a finite number > 0")
     extra = None
@@ -220,6 +222,8 @@ def main(argv=None) -> int:
     ap.add_argument("--mode", choices=["smoke", "benchmark"], default="benchmark",
                     help="smoke: connector check, unreviewed allowed, tiny budget; benchmark: reviewed only")
     ap.add_argument("--smoke-limit", type=int, default=12, help="max HTTP attempts in smoke mode")
+    ap.add_argument("--timeout", type=float, default=None,
+                    help="seconds to wait for one answer (default 60; ollama 300)")
     ap.add_argument("--allow-model-substitution", action="store_true",
                     help="benchmark: continue even if the provider serves a different model than requested")
     args = ap.parse_args(argv)
@@ -243,7 +247,9 @@ def main(argv=None) -> int:
         served = f" [{resp.resolved_model}]" if resp.resolved_model else ""
         print(f"  [{done}/{total}] {v.spec.rep.value:9s} {v.scenario_id}: {verified.status.value}{served}", flush=True)
 
-    kw = {} if is_mock else {"rpm": args.rpm, "extra_params": extra, "retry": RetryPolicy(on_wait=on_wait)}
+    timeout = args.timeout or (300.0 if args.model.startswith("ollama:") else 60.0)
+    kw = {} if is_mock else {"rpm": args.rpm, "extra_params": extra,
+                             "retry": RetryPolicy(on_wait=on_wait, timeout=timeout)}
     model = make_adapter(args.model, **kw)
     smoke = args.mode == "smoke"
     ns = args.namespace or f"{'SMOKE-' if smoke else ''}{exp.name}-seed{args.seed}-n{args.scenarios}"
@@ -283,6 +289,9 @@ def main(argv=None) -> int:
              "run_budget": "the smoke-test attempt limit was reached (retries count too): rerun to continue",
              "daily_cap": "your --daily-cap was reached: rerun later to resume",
              "model_substituted": "the provider served a different model than requested (benchmark mode stops)"}
+    if rep.model_id.startswith("ollama/"):
+        hints["model_not_found"] = f"the model is not downloaded: run  ollama pull {rep.requested_model}"
+        hints["run_budget"] += "; if every attempt timed out, the laptop is too slow for this model: try a smaller one"
     if rep.stopped_reason == "auth" and _last_error_mentions(args.cache, rep.model_id, "1010"):
         hints["auth"] = ("blocked by the provider's firewall (Cloudflare error 1010: client signature), "
                          "not a key problem")
