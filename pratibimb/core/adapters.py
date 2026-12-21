@@ -118,6 +118,7 @@ class RetryPolicy:
     max_delay: float = 60.0
     timeout: float = 60.0
     max_retry_after: float = 900.0      # a provider asking us to wait longer than this ends the retries
+    on_wait: Callable[[int, float, int], None] | None = None   # (http_status, seconds, attempt) progress hook
     sleep: Callable[[float], None] = time.sleep
     jitter: Callable[[], float] = field(default=lambda: random.uniform(0, 0.5))
 
@@ -215,6 +216,8 @@ class _HttpAdapter:
                 last_err += f" (provider asked to wait {ra:.0f}s; giving up this job)"
                 break
             delay = ra if ra is not None else min(self.retry.max_delay, self.retry.base_delay * 2 ** attempt)
+            if self.retry.on_wait is not None:
+                self.retry.on_wait(r.status, delay, attempt + 1)
             self.retry.sleep(delay + self.retry.jitter())
         return ModelResponse(model_id=self.model_id, raw=None, error=last_err, attempts=attempt + 1,
                              http_status=status, timestamp=_now())

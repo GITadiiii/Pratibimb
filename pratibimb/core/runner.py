@@ -208,7 +208,8 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                     cache: ResponseCache | None = None, require_review: bool = False, shuffle_seed: int = 0,
                     namespace: str = "default", concurrency: int = 1, daily_cap: int | None = None,
                     max_http_attempts: int | None = None, provenance: str = "",
-                    claim_wait: float = 900.0, stop_on_substitution: bool = False) -> tuple[dict[tuple[str, int], Verified], RunReport]:
+                    claim_wait: float = 900.0, stop_on_substitution: bool = False,
+                    progress=None) -> tuple[dict[tuple[str, int], Verified], RunReport]:
     from .adapters import AuthError, DailyCapReached, ModelNotFound, QuotaExhausted   # local import
 
     config = config or GenConfig()
@@ -336,6 +337,8 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
         if resp.error is None:
             note_version(resp)
         results[(v.variant_id, t)] = verify(v, resp, t)
+        if progress is not None:
+            progress(len(results), len(jobs), v, results[(v.variant_id, t)], resp)
     report.substituted_models = sorted(m for m in versions if m != "<unknown>" and is_substitution(requested, m))
     report.remaining = len(jobs) - len(results)
     report.version_counts = dict(sorted(versions.items()))

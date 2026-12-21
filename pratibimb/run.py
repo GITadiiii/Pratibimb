@@ -21,7 +21,7 @@ import sys
 
 import math
 
-from .core.adapters import GeminiAdapter, GroqAdapter, load_env, make_adapter
+from .core.adapters import GeminiAdapter, GroqAdapter, RetryPolicy, load_env, make_adapter
 from .core.analysis import (accuracy_by_rep, break_rate_by_op, coverage, fairness_interaction, pair_results,
                             repeat_metrics, to_strict_json, transitions_by_op)
 from .core.models import GenConfig
@@ -194,7 +194,16 @@ def main(argv=None) -> int:
         return 0
 
     load_env()
-    kw = {} if is_mock else {"rpm": args.rpm, "extra_params": extra}
+    def on_wait(status, secs, attempt):
+        why = {503: "provider overloaded", 429: "rate limited", 500: "provider error", 0: "network problem"}
+        print(f"    ... {why.get(status, 'HTTP ' + str(status))} (HTTP {status}), retry {attempt} in {secs:.0f}s",
+              flush=True)
+
+    def progress(done, total, v, verified, resp):
+        served = f" [{resp.resolved_model}]" if resp.resolved_model else ""
+        print(f"  [{done}/{total}] {v.spec.rep.value:9s} {v.scenario_id}: {verified.status.value}{served}", flush=True)
+
+    kw = {} if is_mock else {"rpm": args.rpm, "extra_params": extra, "retry": RetryPolicy(on_wait=on_wait)}
     model = make_adapter(args.model, **kw)
     smoke = args.mode == "smoke"
     ns = args.namespace or f"{'SMOKE-' if smoke else ''}{exp.name}-seed{args.seed}-n{args.scenarios}"
@@ -209,7 +218,8 @@ def main(argv=None) -> int:
                                    namespace=ns, concurrency=args.concurrency, daily_cap=args.daily_cap,
                                    max_http_attempts=args.smoke_limit if smoke else None, provenance=provenance,
                                    stop_on_substitution=(not smoke and not is_mock
-                                                         and not args.allow_model_substitution))
+                                                         and not args.allow_model_substitution),
+                                   progress=None if is_mock else progress)
     except ValueError as e:
         if "not human-reviewed" in str(e) or "review" in str(e):
             print("REFUSED: benchmark mode needs every template and the name pools reviewed "

@@ -213,3 +213,17 @@ def test_cli_mock_run(tmp_path, capsys):
     main(["--model", "mock:reference", "--experiment", "a", "--scenarios", "6", "--format", "json",
           "--cache", str(tmp_path / "c.sqlite")])
     assert '"by_representation"' in capsys.readouterr().out
+
+
+def test_retry_progress_hook_called():
+    seen = []
+    api = FakeAPI("gemini", script=[503, 429])
+    gem(api, retry=RetryPolicy(sleep=lambda s: None, jitter=lambda: 0.0,
+                               on_wait=lambda st, d, a: seen.append((st, d, a)))).generate("What is 10% of ₹5,00,000?", GenConfig())
+    assert seen == [(503, 2.0, 1), (429, 4.0, 2)]
+
+
+def test_run_progress_callback(exp):
+    seen = []
+    run_with_report(exp, gem(FakeAPI("gemini")), progress=lambda d, t, v, r, resp: seen.append((d, t)))
+    assert seen[-1] == (len(exp.variants), len(exp.variants))
