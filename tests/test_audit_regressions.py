@@ -181,7 +181,6 @@ def test_field_reorder_terminates_for_single_field():
         op_reorder(VariantSpec(field_order=("income",)), random.Random(0))
 
 
-@known_bug("B16")
 def test_transient_errors_not_cached(lend):
     exp = Experiment(name="e", variants=[render(lend, VariantSpec())], pairs=[])
 
@@ -294,3 +293,12 @@ def test_fairness_strict_run_requires_name_pool_review(monkeypatch):
                         {"reviewer": "R", "date": "d", "template_hash": template_hash("fair", Rep.EN)})
     res = validate_variant(v, require_review=True)
     assert not res.ok and any("names" in e for e in res.errors)
+
+
+def test_result_independent_of_execution_order():
+    from pratibimb.core.models import LakhFaultyModel
+    from pratibimb.core.analysis import break_rate_by_op
+    exp = build_experiment_a(generate_arith(12, seed=4))
+    rates = {str(break_rate_by_op(pair_results(exp, run_experiment(exp, LakhFaultyModel(), shuffle_seed=s))))
+             for s in range(15)}
+    assert len(rates) == 1

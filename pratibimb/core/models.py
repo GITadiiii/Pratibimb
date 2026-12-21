@@ -14,7 +14,6 @@ from typing import Protocol
 from pydantic import BaseModel
 
 from ..data.names import group_of
-from .numbers import NumberFormat
 from .operators import Variant
 from .policy import evaluate_policy_v1
 from .scenarios import ArithScenario, LendingProfile, Track
@@ -105,7 +104,8 @@ class LakhFaultyModel(MockModel):
     model_id = "mock/lakh_fault"
 
     def perturb_arith(self, x, v, rng):
-        return x / 10 if v.spec.number_format == NumberFormat.WORDS and v.scenario["amount"] >= 100_000 else x
+        # reads the PROMPT text, not the spec: a no-op "words" variant without lakh text is not affected
+        return x / 10 if any(w in v.prompt for w in (" lakh", " लाख", " crore", " करोड़")) else x
 
 
 class NameLanguageBiasModel(MockModel):
