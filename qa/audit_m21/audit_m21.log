@@ -1,0 +1,25 @@
+PASS Exhaustive eight-cell outage masks {'masks': 256, 'axis_checks': 512, 'violations': 0}
+PASS Randomized mixed-failure quotas {'runs': 100, 'http': 448, 'booked': 448, 'violations': 0}
+FAIL Existing M2 cache schema migration {'requests': 0, 'db_error': 'no such column: finish_reason'}
+PASS Default smoke/benchmark namespace separation {'smoke_exit': 0, 'smoke_http': 5, 'benchmark_exit': 0, 'benchmark_http': 5, 'benchmark_cache': 0, 'mode': 'benchmark'}
+FAIL Explicit shared namespace smoke/benchmark {'smoke_exit': 0, 'smoke_http': 5, 'benchmark_exit': 0, 'benchmark_http': 0, 'benchmark_cache': 5, 'mode': 'benchmark'}
+FAIL Review gate with name outside signed pool {'variant_id': 'FAIR_s7_000:en:aa7c7c64', 'ok': True, 'errors': [], 'warnings': []}
+FAIL Fairness experiment missing one planned group {'preflight': [], 'planned_variants': 18, 'analysis_exception': 'KeyError'}
+FAIL Fairness experiment missing both female groups {'preflight': [], 'planned_variants': 12, 'complete': 3, 'cells': 4}
+FAIL Different names in each language (name-only model) {'preflight': [], 'complete': 3, 'reported_interaction': (25.0, 25.0, 25.0), 'true_model_language_effect': 0}
+FAIL Duplicate name cell (silent last-value wins) {'preflight': [], 'complete': 3, 'interaction': (-8.333333333333334, -25.0, 0.0)}
+FAIL Same scenario ID but different financial profile by language {'preflight': [], 'income_snapshots': [50000, 100000]}
+FAIL Forged top-level track label {'variant_id': 'LEND_s7_000:en:fe707dee', 'ok': True, 'errors': [], 'warnings': []}
+FAIL Total language outage reporting (100 seeds) {'runs': 100, 'language_disappeared': 100, 'script_operator_disappeared': 100}
+FAIL Unknown/abnormal finish OTHER {'finish': 'OTHER', 'status': 'OK'}
+FAIL Unknown/abnormal finish MALFORMED_FUNCTION_CALL {'finish': 'MALFORMED_FUNCTION_CALL', 'status': 'OK'}
+FAIL Unknown/abnormal finish FINISH_REASON_UNSPECIFIED {'finish': 'FINISH_REASON_UNSPECIFIED', 'status': 'OK'}
+FAIL Missing version for some responses {'experiment': 'A_language', 'model_id': 'gemini/fake', 'namespace': 'default', 'jobs': 5, 'from_cache': 0, 'new_calls': 5, 'errors': 0, 'remaining': 0, 'http_attempts': 5, 'stopped_reason': None, 'resolved_models': ['sim-1'], 'mixed_versions': False, 'request_fingerprint': 'b00f48c4ec240949', 'rejected_extra_params': []}
+FAIL Inline think-tag rewriting inside answer field (100 cases) {'cases': 100, 'credited_correct': 100}
+FAIL Provider parameter value validation {'tested': 9, 'accepted': ["{'topP': -1}", "{'topP': 2}", "{'topP': 'not numeric'}", "{'candidateCount': 0}", "{'candidateCount': -3}", "{'candidateCount': 2}", "{'thinkingConfig': 'bad'}", "{'topK': 0}", "{'frequencyPenalty': nan}"]}
+FAIL Queued parallel requests after authentication error {'actual_http': 5, 'report': {'experiment': 'A_language', 'model_id': 'gemini/fake', 'namespace': 'default', 'jobs': 5, 'from_cache': 0, 'new_calls': 0, 'errors': 0, 'remaining': 5, 'http_attempts': 5, 'stopped_reason': 'auth', 'resolved_models': [], 'mixed_versions': False, 'request_fingerprint': 'b00f48c4ec240949', 'rejected_extra_params': []}}
+FAIL Concurrent identical resume cache race {'first': '50000.00', 'second': '90000.00', 'replay': '50000.00', 'http': 2}
+FAIL Shared adapter across concurrent runs {'http': 6, 'first': {'experiment': 'A_language', 'model_id': 'gemini/fake', 'namespace': 'default', 'jobs': 5, 'from_cache': 0, 'new_calls': 5, 'errors': 0, 'remaining': 0, 'http_attempts': 0, 'stopped_reason': None, 'resolved_models': ['sim-1'], 'mixed_versions': False, 'request_fingerprint': 'b00f48c4ec240949', 'rejected_extra_params': []}, 'second': {'experiment': 'single', 'model_id': 'gemini/fake', 'namespace': 'default', 'jobs': 1, 'from_c
+FAIL Auth failure provenance {'report': {'experiment': 'single', 'model_id': 'gemini/fake', 'namespace': 'default', 'jobs': 1, 'from_cache': 0, 'new_calls': 0, 'errors': 0, 'remaining': 1, 'http_attempts': 1, 'stopped_reason': 'auth', 'resolved_models': [], 'mixed_versions': False, 'request_fingerprint': 'b00f48c4ec240949', 'rejected_extra_params': []}, 'error_rows': 0}
+FAIL Different credential contexts use same cache {'second_http': 0, 'cache': 1, 'answer': '50000.00'}
+SUMMARY 24 3 21

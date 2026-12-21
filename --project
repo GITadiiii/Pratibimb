@@ -1,0 +1,45 @@
+[
+  {
+    "name": "Deeply nested answer",
+    "actual": {
+      "status": "MALFORMED",
+      "decision": null
+    },
+    "passed": true
+  },
+  {
+    "name": "Huge numeric string",
+    "actual": {
+      "status": "MALFORMED",
+      "decision": null
+    },
+    "passed": true
+  },
+  {
+    "name": "Oversized JSON integer poisons cached resume",
+    "actual": {
+      "attempts": [
+        {
+          "completed": true,
+          "status": "MALFORMED"
+        },
+        {
+          "completed": true,
+          "status": "MALFORMED"
+        }
+      ],
+      "model_calls": 1,
+      "cached": 1
+    },
+    "passed": true
+  },
+  {
+    "name": "Duplicate policy reason codes",
+    "actual": {
+      "schema_compliant": false,
+      "reasons_correct": false,
+      "correct": true
+    },
+    "passed": true
+  }
+]
