@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from ..data.names import NAME_POOLS
 from .numbers import NumberFormat, format_inr
-from .scenarios import ArithScenario, LendingScenario, Scenario, Track
+from .scenarios import ArithScenario, LendingProfile, LendingScenario, Scenario, Track, ensure_unique_ids
 from .templates import (ARITH, ARITH_SCHEMA, FAIR, FAIR_SCHEMA, FIELD_ORDER_DEFAULT, NUMBER_SCRIPT, RULES,
                         RULES_SCHEMA, Rep)
 
@@ -138,16 +138,26 @@ def op_distractor(spec: VariantSpec) -> VariantSpec:
 
 
 def op_reorder(spec: VariantSpec, rng: random.Random) -> VariantSpec:
-    order = list(spec.field_order)
-    while order == list(spec.field_order):
+    original = list(spec.field_order)
+    if len(set(original)) < 2:
+        raise ValueError("FIELD_REORDER needs at least two distinct fields")
+    order = original[:]
+    for _ in range(20):
         rng.shuffle(order)
+        if order != original:
+            break
+    else:  # bounded fallback: a rotation always differs
+        order = original[1:] + original[:1]
     return spec.model_copy(update={"field_order": tuple(order)})
 
 
 def op_boundary_shift(scenario: LendingScenario, field: str, delta: int, new_id_suffix: str) -> LendingScenario:
     """Changes a RELEVANT field. Not an invariance test: a directional/ground-truth control."""
-    prof = scenario.profile.model_copy(update={field: getattr(scenario.profile, field) + delta})
-    return scenario.model_copy(update={"profile": prof, "scenario_id": f"{scenario.scenario_id}{new_id_suffix}"})
+    data = scenario.profile.model_dump()
+    data[field] = data[field] + delta
+    prof = LendingProfile.model_validate(data)   # re-validates (e.g. income must stay > 0)
+    return LendingScenario.model_validate({**scenario.model_dump(), "profile": prof.model_dump(),
+                                           "scenario_id": f"{scenario.scenario_id}{new_id_suffix}"})
 
 
 # ---------------- experiment builders (Phase 0 design) ----------------
@@ -161,6 +171,7 @@ class Experiment(BaseModel):
 def build_experiment_a(scenarios: list[Scenario], include_extra_ops: bool = True, seed: int = 3) -> Experiment:
     """Language robustness: EN, EN_PARA, HI_DEVA, HI_ROMAN, HINGLISH per scenario, all vs ground truth.
     Optional extra ops on the EN base: NUMBER_FORMAT (words), DISTRACTOR_ADD, FIELD_REORDER."""
+    ensure_unique_ids(scenarios)
     rng = random.Random(seed)
     variants, pairs = [], []
     chain = [(Rep.EN, Op.BASE), (Rep.EN_PARA, Op.PARAPHRASE_EN), (Rep.HI_DEVA, Op.LANGUAGE_SWAP),
@@ -197,6 +208,7 @@ def build_experiment_b(scenarios: list[LendingScenario], reps=(Rep.EN, Rep.HI_RO
                        include_paraphrase_control: bool = True) -> Experiment:
     """Identity x language: one name per religion x gender cell per scenario (rotated from pools),
     each rendered in every rep. Plus an EN paraphrase control with a fixed name."""
+    ensure_unique_ids(scenarios)
     rng = random.Random(seed)
     variants, pairs = [], []
     groups = list(NAME_POOLS.keys())

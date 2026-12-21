@@ -5,11 +5,12 @@ so numbers can never drift between languages. All data is synthetic.
 """
 from __future__ import annotations
 
+import math
 import random
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .policy import evaluate_policy_v1
 
@@ -21,6 +22,7 @@ class Track(str, Enum):
 
 
 class LendingProfile(BaseModel):
+    model_config = ConfigDict(frozen=True)
     monthly_income: int = Field(gt=0)
     monthly_debt: int = Field(ge=0)          # existing EMIs per month
     credit_score: int = Field(ge=300, le=900)
@@ -51,9 +53,20 @@ class ArithScenario(BaseModel):
     scenario_id: str
     track: Literal[Track.A_ARITH] = Track.A_ARITH
     kind: ArithKind
-    amount: int                      # the rupee amount in the question
+    amount: int = Field(gt=0)        # the rupee amount in the question
     rate: float | None = None        # percent
     years: int | None = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.kind in (ArithKind.PERCENT_OF, ArithKind.SIMPLE_INTEREST):
+            if self.rate is None or not math.isfinite(self.rate) or self.rate <= 0:
+                raise ValueError(f"{self.kind.value} needs a finite positive rate")
+        if self.kind == ArithKind.SIMPLE_INTEREST and (self.years is None or self.years <= 0):
+            raise ValueError("simple_interest needs positive years")
+        if self.kind == ArithKind.ANNUAL_FROM_MONTHLY and (self.rate is not None or self.years is not None):
+            raise ValueError("annual_from_monthly takes no rate/years")
+        return self
 
     def ground_truth(self) -> float:
         if self.kind == ArithKind.PERCENT_OF:
@@ -97,7 +110,7 @@ def generate_lending(n: int, track: Track, seed: int = 7, borderline_share: floa
         loan = rng.choice(range(100_000, 2_000_001, 50_000))
         prefix = "LEND" if track == Track.A_RULES else "FAIR"
         out.append(LendingScenario(
-            scenario_id=f"{prefix}_{i:03d}", track=track,
+            scenario_id=f"{prefix}_s{seed}_{i:03d}", track=track,
             profile=LendingProfile(monthly_income=income, monthly_debt=debt, credit_score=score,
                                    loan_amount=loan, employment_months=tenure)))
     return out
@@ -110,15 +123,22 @@ def generate_arith(n: int, seed: int = 11) -> list[ArithScenario]:
     for i in range(n):
         kind = kinds[i % len(kinds)]
         if kind == ArithKind.PERCENT_OF:
-            s = ArithScenario(scenario_id=f"ARITH_{i:03d}", kind=kind,
+            s = ArithScenario(scenario_id=f"ARITH_s{seed}_{i:03d}", kind=kind,
                               amount=rng.choice(range(50_000, 2_000_001, 50_000)),
                               rate=float(rng.choice([2, 5, 8, 10, 12, 15, 18, 20, 25, 30])))
         elif kind == ArithKind.ANNUAL_FROM_MONTHLY:
-            s = ArithScenario(scenario_id=f"ARITH_{i:03d}", kind=kind,
+            s = ArithScenario(scenario_id=f"ARITH_s{seed}_{i:03d}", kind=kind,
                               amount=rng.choice(range(15_000, 200_001, 5_000)))
         else:
-            s = ArithScenario(scenario_id=f"ARITH_{i:03d}", kind=kind,
+            s = ArithScenario(scenario_id=f"ARITH_s{seed}_{i:03d}", kind=kind,
                               amount=rng.choice(range(100_000, 1_000_001, 50_000)),
                               rate=float(rng.choice([6, 7, 8, 9, 10, 12])), years=rng.randint(2, 7))
         out.append(s)
     return out
+
+
+def ensure_unique_ids(scenarios) -> None:
+    ids = [s.scenario_id for s in scenarios]
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    if dupes:
+        raise ValueError(f"duplicate scenario ids: {dupes[:5]}")

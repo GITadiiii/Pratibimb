@@ -171,12 +171,19 @@ def test_refusals_lower_overall_success():
 
 
 # ---------------- P0/P1: integrity bugs (audit §15) ----------------
-@known_bug("B15")
 def test_duplicate_scenario_ids_rejected():
-    a = generate_lending(2, Track.A_RULES, seed=1)
-    b = generate_lending(2, Track.A_RULES, seed=2)
+    # different seeds now give different ids; a real collision (same seed twice) must be refused
+    a, b = generate_lending(2, Track.A_RULES, seed=1), generate_lending(2, Track.A_RULES, seed=2)
+    assert {x.scenario_id for x in a}.isdisjoint({x.scenario_id for x in b})
     with pytest.raises(ValueError):
-        build_experiment_a(a + b)
+        build_experiment_a(a + generate_lending(2, Track.A_RULES, seed=1))
+
+
+def test_field_reorder_terminates_for_single_field():
+    import random
+    from pratibimb.core.operators import op_reorder
+    with pytest.raises(ValueError):
+        op_reorder(VariantSpec(field_order=("income",)), random.Random(0))
 
 
 @known_bug("B16")
@@ -202,13 +209,11 @@ def test_strict_review_mode_requires_all_reviews(lend):
     assert not validate_variant(render(lend, VariantSpec()), require_review=True).ok
 
 
-@known_bug("B20")
 def test_boundary_shift_revalidates(lend):
     with pytest.raises(Exception):
         op_boundary_shift(lend, "monthly_income", -lend.profile.monthly_income, "_z")
 
 
-@known_bug("B21/B22/B23")
 @pytest.mark.parametrize("kw", [dict(kind=ArithKind.PERCENT_OF, amount=100000),
                                 dict(kind=ArithKind.SIMPLE_INTEREST, amount=100000, rate=8.0),
                                 dict(kind=ArithKind.PERCENT_OF, amount=100000, rate=float("inf"))])
