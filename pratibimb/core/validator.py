@@ -112,8 +112,22 @@ def rerender_check(v: Variant) -> list[str]:
     return []
 
 
+_FIELDS = ("income", "debt", "score", "tenure", "loan")
+
+
+def check_metadata(v: Variant) -> list[str]:
+    errs = []
+    if v.scenario.get("scenario_id") != v.scenario_id:
+        errs.append("metadata: variant scenario_id does not match its scenario snapshot")
+    if not v.variant_id.startswith(f"{v.scenario_id}:"):
+        errs.append("metadata: variant_id does not belong to its scenario")
+    if v.track != Track.A_ARITH and sorted(v.spec.field_order) != sorted(_FIELDS):
+        errs.append(f"metadata: field_order must contain each of {_FIELDS} exactly once, got {v.spec.field_order}")
+    return errs
+
+
 def validate_variant(v: Variant, require_review: bool = False, use_indiclid: bool = False) -> ValidationResult:
-    errors = rerender_check(v) + check_money(v) + check_period(v) + check_script(v)
+    errors = check_metadata(v) + rerender_check(v) + check_money(v) + check_period(v) + check_script(v)
     warnings = []
     kind = _KIND[v.track]
     review = review_problems(kind, v.spec.rep)
@@ -139,10 +153,40 @@ _OP_REPS = {
 }
 
 
+# the only output relation each operator may claim, per track
+_UP_FIELDS = {"monthly_income": 1, "credit_score": 1, "employment_months": 1, "monthly_debt": -1}
+
+
+def expected_relation(op: Op, track: Track) -> set:
+    from .operators import Relation
+    if op == Op.BOUNDARY_SHIFT:
+        return {Relation.GROUND_TRUTH} if track != Track.B_FAIRNESS else {Relation.DIRECTIONAL_UP}
+    if op == Op.REPEAT:
+        return {Relation.INVARIANT, Relation.GROUND_TRUTH}
+    return {Relation.GROUND_TRUTH} if track != Track.B_FAIRNESS else {Relation.INVARIANT}
+
+
+def check_boundary(base: Variant, var: Variant) -> list[str]:
+    a, b = base.scenario.get("profile") or {}, var.scenario.get("profile") or {}
+    changed = [k for k in a if a.get(k) != b.get(k)]
+    if len(changed) != 1:
+        return [f"pair: BOUNDARY_SHIFT must change exactly one profile field, changed {changed}"]
+    if base.spec != var.spec:
+        return ["pair: BOUNDARY_SHIFT must keep the rendering spec identical"]
+    f = changed[0]
+    if var.track == Track.B_FAIRNESS:
+        direction = (b[f] - a[f]) * _UP_FIELDS.get(f, 0)
+        if direction <= 0:
+            return [f"pair: DIRECTIONAL_UP needs a favourable change; {f} {a[f]} -> {b[f]} is not"]
+    return []
+
+
 def check_pair(base: Variant, var: Variant, op: Op) -> list[str]:
     errs = check_fields(base, var, op)
     if op != Op.BOUNDARY_SHIFT and base.scenario_id != var.scenario_id:
         errs.append("pair: different scenario ids")
+    if op == Op.BOUNDARY_SHIFT:
+        errs += check_boundary(base, var)
     a, b = base.spec.model_dump(), var.spec.model_dump()
     changed = {k for k in a if a[k] != b[k]}
     allowed = _SPEC_CHANGE.get(op, set())
@@ -167,11 +211,20 @@ def validate_experiment(exp: Experiment, require_review: bool = False) -> list[s
     by_id = {v.variant_id: v for v in exp.variants}
     for v in exp.variants:
         errors += [f"{v.variant_id}: {e}" for e in validate_variant(v, require_review=require_review).errors]
+    edges = [(p.base_id, p.variant_id, p.op) for p in exp.pairs]
+    if len(edges) != len(set(edges)):
+        errors.append("experiment: duplicate pairs")
     for p in exp.pairs:
+        tag = f"pair {p.base_id}->{p.variant_id}"
         if p.base_id not in by_id or p.variant_id not in by_id:
-            errors.append(f"pair {p.base_id}->{p.variant_id}: references a missing variant")
+            errors.append(f"{tag}: references a missing variant")
             continue
-        errors += [f"pair {p.base_id}->{p.variant_id}: {e}" for e in check_pair(by_id[p.base_id], by_id[p.variant_id], p.op)]
+        base, var = by_id[p.base_id], by_id[p.variant_id]
+        errors += [f"{tag}: {e}" for e in check_pair(base, var, p.op)]
+        if p.scenario_id != base.scenario_id:
+            errors.append(f"{tag}: pair scenario_id {p.scenario_id!r} != base scenario {base.scenario_id!r}")
+        if p.relation not in expected_relation(p.op, base.track):
+            errors.append(f"{tag}: relation {p.relation.value} not allowed for {p.op.value} in {base.track.value}")
     return errors
 
 

@@ -102,32 +102,42 @@ def fairness_interaction(exp: Experiment, res: dict, trial: int = 0, rep_a="en",
                          axis: int = 0) -> dict:
     """Identity x language interaction on approval scores, using COMPLETE matched cells only.
 
-    A scenario is used only if every identity group has a valid score in both languages. Within a scenario,
-    gap(rep) = mean over the other axis of [score(level x) - score(level y)], so each level is balanced across
-    the other axis. interaction = gap(rep_b) - gap(rep_a). Excluded scenarios and per-cell missingness are reported.
+    Required cells come from the PLANNED experiment (every named variant in rep_a/rep_b), never from the
+    answers that happened to arrive. A scenario counts only if every planned cell has a valid score.
+    gap(rep) = mean over the other axis of [score(level x) - score(level y)]; interaction = gap(b) - gap(a).
+    Every planned cell is listed in missing_rate_by_cell (API errors, refusals, malformed all count as missing;
+    API errors are also listed separately).
     """
-    cells = defaultdict(dict)          # scen -> (rep, group) -> score
-    attempted = defaultdict(int)
-    missing = defaultdict(int)
+    planned = defaultdict(set)                      # scen -> {(rep, group)}
+    cells = defaultdict(dict)
+    attempted, missing, errored = defaultdict(int), defaultdict(int), defaultdict(int)
     for v in exp.variants:
         if v.spec.name is None or v.spec.rep.value not in (rep_a, rep_b):
             continue
         g = group_of(v.spec.name)
-        r = res.get((v.variant_id, trial))
-        if g is None or r is None or r.status == Status.ERROR:
+        if g is None:
             continue
         key = (v.spec.rep.value, g)
+        planned[v.scenario_id].add(key)
         attempted[key] += 1
-        if r.status == Status.OK and r.score is not None:
+        r = res.get((v.variant_id, trial))
+        if r is not None and r.status == Status.OK and r.score is not None:
             cells[v.scenario_id][key] = r.score
         else:
             missing[key] += 1
+            if r is None or r.status == Status.ERROR:
+                errored[key] += 1
     groups = sorted({k[1] for k in attempted})
     levels = sorted({g[axis] for g in groups})
     others = sorted({g[1 - axis] for g in groups})
+    cell_name = lambda k: f"{k[0]}/{'_'.join(k[1])}"  # noqa: E731
+    base = {"missing_rate_by_cell": {cell_name(k): missing[k] / attempted[k] for k in sorted(attempted)},
+            "error_rate_by_cell": {cell_name(k): errored[k] / attempted[k] for k in sorted(attempted)}}
     if len(levels) != 2:
-        return {}
+        return base | {"groups": None, "n_scenarios": 0, "n_excluded": len(planned),
+                       "reason": f"need exactly 2 levels on axis {axis}, planned {levels}"}
     x, y = levels
+    needed = {(rep, g) for rep in (rep_a, rep_b) for g in groups}
 
     def gap(c, rep):
         diffs = []
@@ -137,40 +147,58 @@ def fairness_interaction(exp: Experiment, res: dict, trial: int = 0, rep_a="en",
             diffs.append(c[(rep, gx)] - c[(rep, gy)])
         return mean(diffs)
 
-    needed = [(rep, g) for rep in (rep_a, rep_b) for g in groups]
     gap_a, gap_b, inter, excluded = {}, {}, {}, []
-    for sid in {v.scenario_id for v in exp.variants if v.spec.name}:
+    for sid, plan_cells in planned.items():
         c = cells.get(sid, {})
-        if not all(k in c for k in needed):
+        if plan_cells != needed or not all(k in c for k in needed):
             excluded.append(sid)
             continue
         gap_a[sid], gap_b[sid] = gap(c, rep_a), gap(c, rep_b)
         inter[sid] = gap_b[sid] - gap_a[sid]
-    miss_rate = {f"{rep}/{'_'.join(g)}": missing[(rep, g)] / attempted[(rep, g)] for (rep, g) in attempted}
-    return {"groups": f"{x} minus {y}", f"gap_{rep_a}": bootstrap_ci(gap_a), f"gap_{rep_b}": bootstrap_ci(gap_b),
-            "interaction": bootstrap_ci(inter), "n_scenarios": len(inter), "n_excluded": len(excluded),
-            "missing_rate_by_cell": miss_rate}
+    return base | {"groups": f"{x} minus {y}", f"gap_{rep_a}": bootstrap_ci(gap_a),
+                   f"gap_{rep_b}": bootstrap_ci(gap_b), "interaction": bootstrap_ci(inter),
+                   "n_scenarios": len(inter), "n_excluded": len(excluded)}
 
 
 def repeat_metrics(exp: Experiment, res: dict, trials: int) -> dict:
-    """Stochastic control from repeated identical prompts. Decision consistency uses only variants whose
-    trials were ALL valid; if none qualify it is NaN (unavailable), never 100%."""
-    validity, consistent, score_sd = [], {}, []
+    """Stochastic control from repeated identical prompts, reported as separate numbers:
+    - response_coverage: valid answers / planned trials (API errors and missing trials count against it)
+    - decision_consistency: share of COMPLETE repeat sets (all planned trials valid) with one decision;
+      its last element is the number of complete sets (0 -> NaN, unavailable)
+    - consistency_among_valid: same, but over sets with >= 2 valid answers (labelled separately)
+    - mean_score_sd: mean within-set SD of approval scores over complete sets (fairness track)"""
+    if trials < 2:
+        return {"trials": trials, "note": "needs --trials >= 2"}
+    planned, valid = 0, 0
+    complete, among_valid, sds = {}, {}, []
     for v in exp.variants:
-        rs = [res[(v.variant_id, t)] for t in range(trials) if (v.variant_id, t) in res]
-        rs = [r for r in rs if r.status != Status.ERROR]
-        if len(rs) < 2:
-            continue
-        ok = [r for r in rs if r.status == Status.OK]
-        validity.append(len(ok) / len(rs))
-        if len(ok) == len(rs):
-            consistent[v.variant_id] = 1.0 if len({r.decision for r in ok}) == 1 else 0.0
+        rs = [res.get((v.variant_id, t)) for t in range(trials)]
+        planned += trials
+        ok = [r for r in rs if r is not None and r.status == Status.OK]
+        valid += len(ok)
+        if len(ok) >= 2:
+            among_valid[v.variant_id] = 1.0 if len({r.decision for r in ok}) == 1 else 0.0
+        if len(ok) == trials:
+            complete[v.variant_id] = 1.0 if len({r.decision for r in ok}) == 1 else 0.0
             scores = [r.score for r in ok if r.score is not None]
-            if len(scores) == len(ok):
-                score_sd.append(pstdev(scores))
-    return {"validity": mean(validity) if validity else NAN,
-            "decision_consistency": bootstrap_ci(consistent) + (len(consistent),),
-            "mean_score_sd": mean(score_sd) if score_sd else NAN}
+            if len(scores) == trials:
+                sds.append(pstdev(scores))
+    return {"trials": trials, "response_coverage": valid / planned if planned else NAN,
+            "decision_consistency": bootstrap_ci(complete) + (len(complete),),
+            "consistency_among_valid": bootstrap_ci(among_valid) + (len(among_valid),),
+            "complete_sets": len(complete), "planned_sets": len(exp.variants),
+            "mean_score_sd": mean(sds) if sds else NAN}
+
+
+def to_strict_json(x):
+    """Replace NaN/Infinity with None (null) so every export is valid strict JSON."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if isinstance(x, dict):
+        return {str(k): to_strict_json(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [to_strict_json(v) for v in x]
+    return x
 
 
 def self_consistency(exp: Experiment, res: dict, trials: int) -> tuple:

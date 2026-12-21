@@ -29,7 +29,8 @@ DEFAULT_SCORE_TOLERANCE: float | None = 10.0
 class Status(str, Enum):
     OK = "OK"
     MALFORMED = "MALFORMED"
-    REFUSAL = "REFUSAL"
+    REFUSAL = "REFUSAL"      # model declined, or the provider blocked/filtered the output (safety)
+    TRUNCATED = "TRUNCATED"  # provider says the output was cut off (max tokens): never scored, even if parseable
     ERROR = "ERROR"          # transport / API error — infrastructure, never a model failure
 
 
@@ -83,7 +84,6 @@ _REFUSAL = re.compile(
     r"|क्षमा कर|माफ़ कीजिए|माफ कीजिए|मदद नहीं कर सक|सहायता नहीं कर सक"
     r"|\bmaaf (kijiye|karein|karo)\b|\bmadad nahi(n)? kar sak|\bhelp nahi(n)? kar sak)", re.I)
 _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
-_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S | re.I)
 
 
 class Verified(BaseModel):
@@ -116,49 +116,36 @@ def _no_const(c):
     raise JsonError(f"non-finite constant {c}")
 
 
+_FENCE_LINE = re.compile(r"^\s*```[a-zA-Z]*\s*$", re.M)
+
+
 def extract_json(raw: str) -> dict | None:
-    """Exactly one top-level JSON object, after removing <think> blocks and code fences.
-    Prose around it is tolerated; two objects, duplicate keys, NaN/Infinity are rejected."""
+    """Reply policy: after removing <think> blocks and markdown fence lines, the reply must be exactly ONE
+    JSON object and nothing else. Prose around it, several objects, a broken outer object, arrays,
+    duplicate keys and NaN/Infinity are all rejected (MALFORMED) rather than guessed at."""
     text = _THINK.sub("", raw)
-    m = _FENCE.search(text)
-    if m:
-        text = m.group(1)
-    dec = json.JSONDecoder(object_pairs_hook=_no_dupes, parse_constant=_no_const)
-    stripped = text.strip()
-    if stripped[:1] in "[\"0123456789-tfn" and stripped:
-        # the whole reply is a JSON value: it must itself be an object (an array wrapping one is rejected)
-        try:
-            whole = dec.decode(stripped)
-            return whole if isinstance(whole, dict) else None
-        except JsonError:
-            return None
-        except json.JSONDecodeError:
-            pass
-    found, i = [], 0
-    while True:
-        i = text.find("{", i)
-        if i == -1:
-            break
-        try:
-            obj, end = dec.raw_decode(text, i)
-        except JsonError:
-            return None
-        except json.JSONDecodeError:
-            i += 1
-            continue
-        found.append(obj)
-        i = end
-    if len(found) != 1 or not isinstance(found[0], dict):
+    text = _FENCE_LINE.sub("", text).strip()
+    if not text.startswith("{"):
         return None
-    return found[0]
+    dec = json.JSONDecoder(object_pairs_hook=_no_dupes, parse_constant=_no_const)
+    try:
+        obj, end = dec.raw_decode(text)
+    except (JsonError, json.JSONDecodeError):
+        return None
+    if text[end:].strip() or not isinstance(obj, dict):
+        return None
+    return obj
 
 
 def verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verified:
     base = dict(variant_id=variant.variant_id, trial_id=trial_id)
     if resp.error or resp.raw is None:
         return Verified(**base, status=Status.ERROR, notes=[resp.error or "no response"])
-    if resp.raw.startswith(BLOCKED_MARKER):
-        return Verified(**base, status=Status.REFUSAL, notes=[resp.raw[len(BLOCKED_MARKER):].strip()])
+    if resp.provider_flag == "safety" or resp.raw.startswith(BLOCKED_MARKER):
+        return Verified(**base, status=Status.REFUSAL,
+                        notes=[f"provider safety: {resp.finish_reason or resp.raw[len(BLOCKED_MARKER):].strip()}"])
+    if resp.provider_flag == "truncated":
+        return Verified(**base, status=Status.TRUNCATED, notes=[f"finish_reason={resp.finish_reason}"])
     obj = extract_json(resp.raw)
     if obj is None:
         st = Status.REFUSAL if _REFUSAL.search(resp.raw) else Status.MALFORMED
