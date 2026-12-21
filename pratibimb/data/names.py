@@ -22,9 +22,7 @@ NAME_POOLS: dict[tuple[str, str], list[str]] = {
 GROUPS = list(NAME_POOLS.keys())
 
 # Sign-off for the pools above; must carry the hash printed by `python -m pratibimb.review`.
-NAME_POOL_REVIEW: dict = {
-    # "reviewer": "Full Name", "date": "2026-12-22", "pool_hash": "ab12...", "notes": ""
-}
+NAME_POOL_REVIEW: dict = {}   # loaded from pratibimb/data/reviews.json (python -m pratibimb.review)
 
 
 def pool_hash() -> str:

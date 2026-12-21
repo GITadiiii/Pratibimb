@@ -31,9 +31,7 @@ NUMBER_SCRIPT = {Rep.HI_DEVA: "deva"}  # default latin
 # Each record MUST contain reviewer, date and the template_hash printed by
 #     python -m pratibimb.review
 # If the template text changes later, its hash changes and the sign-off stops counting.
-TEMPLATE_REVIEW: dict[str, dict] = {
-    # "rules/hi_deva": {"reviewer": "Full Name", "date": "2026-12-22", "template_hash": "ab12...", "notes": ""},
-}
+TEMPLATE_REVIEW: dict[str, dict] = {}   # loaded from pratibimb/data/reviews.json (python -m pratibimb.review)
 
 FIELD_ORDER_DEFAULT = ["income", "debt", "score", "tenure", "loan"]
 
@@ -229,3 +227,17 @@ def template_hash(kind: str, rep: Rep) -> str:
     schema = {"rules": RULES_SCHEMA, "arith": ARITH_SCHEMA, "fair": FAIR_SCHEMA}[kind]
     blob = json.dumps({"t": template_table(kind)[rep], "schema": schema}, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def _load_reviews():
+    import json
+    from pathlib import Path
+    f = Path(__file__).resolve().parent.parent / "data" / "reviews.json"
+    if f.exists():
+        data = json.loads(f.read_text(encoding="utf-8"))
+        TEMPLATE_REVIEW.update(data.get("templates", {}))
+        from ..data import names
+        names.NAME_POOL_REVIEW.update(data.get("names", {}))
+
+
+_load_reviews()

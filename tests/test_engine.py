@@ -194,3 +194,20 @@ def test_reason_accuracy_reported_separately():
     acc = accuracy_by_rep(exp, res)
     assert acc["en_para"]["conditional"][0] == 1.0 and acc["en"]["reasons"][0] == 1.0
     assert acc["en_para"]["reasons"][0] < 1.0
+
+
+def test_review_sign_and_export(tmp_path, monkeypatch):
+    import json
+    from pratibimb import review
+    from pratibimb.core import templates
+    from pratibimb.core.validator import review_problems
+    from pratibimb.data import names
+    monkeypatch.setattr(review, "REVIEWS", tmp_path / "reviews.json")
+    monkeypatch.setattr(templates, "TEMPLATE_REVIEW", {})
+    review.sign("rules/hi_deva", "Reviewer A")
+    data = json.loads((tmp_path / "reviews.json").read_text(encoding="utf-8"))
+    rec = data["templates"]["rules/hi_deva"]
+    assert rec["reviewer"] == "Reviewer A" and rec["template_hash"] == templates.template_hash("rules", Rep.HI_DEVA)
+    review.export(str(tmp_path / "packet.md"))
+    text = (tmp_path / "packet.md").read_text(encoding="utf-8")
+    assert "rules/hi_roman" in text and "Fatima Shaikh" in text
