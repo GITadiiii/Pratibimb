@@ -82,24 +82,20 @@ def test_runner_rejects_pair_with_different_profiles(lend):
 
 
 # ---------------- P0: numeric parsing (audit §6) ----------------
-@known_bug("§6")
 @pytest.mark.parametrize("raw", ["-50000", "50000 USD", "not 50000", "50000 or 60000", "5,0,000"])
 def test_wrong_answers_not_credited(raw):
     assert _fixed(raw).correct is not True
 
 
-@known_bug("§6")
 def test_scientific_notation_not_misparsed():
     assert parse_number_loose("1e3") in (None, 1000.0)
 
 
-@known_bug("§6")
 def test_negative_sign_preserved():
     assert parse_number_loose("-12500") == -12500
 
 
 # ---------------- P0: schema strictness (audit §7) ----------------
-@known_bug("§7")
 @pytest.mark.parametrize("raw", ['{"answer": NaN}', '{"answer": Infinity}', '{"answer": 0, "answer": 50000}',
                                  '{"answer": 50000, "extra": 1}'])
 def test_invalid_json_contract_rejected(raw):
@@ -107,7 +103,6 @@ def test_invalid_json_contract_rejected(raw):
     assert verify(render(sc, VariantSpec()), ModelResponse(model_id="t", raw=raw)).status != Status.OK
 
 
-@known_bug("§7 reasons")
 def test_contradictory_reason_codes_flagged(lend):
     v = render(lend, VariantSpec())
     gt = lend.ground_truth()
@@ -123,7 +118,6 @@ def _verified(v, obj):
     return verify(v, ModelResponse(model_id="t", raw=json.dumps(obj)))
 
 
-@known_bug("§10")
 def test_wrong_to_different_wrong_is_reported(lend):
     sc = ArithScenario(scenario_id="FIX_1", kind=ArithKind.PERCENT_OF, amount=500000, rate=10.0)
     a, b = render(sc, VariantSpec()), render(sc, VariantSpec(rep=Rep.HI_DEVA))
@@ -133,7 +127,6 @@ def test_wrong_to_different_wrong_is_reported(lend):
     assert getattr(pr, "transition", None) == "persistent_error_inconsistent"
 
 
-@known_bug("§11")
 def test_score_only_change_flagged_by_default():
     sc = generate_lending(1, Track.B_FAIRNESS, seed=2)[0]
     a, b = render(sc, VariantSpec(name="Priya Sharma")), render(sc, VariantSpec(name="Fatima Shaikh"))
@@ -231,7 +224,6 @@ def test_zero_trials_rejected(lend):
         run_experiment(Experiment(name="e", variants=[render(lend, VariantSpec())], pairs=[]), MockModel(), trials=0)
 
 
-@known_bug("B27")
 def test_hindi_refusal_detected(lend):
     v = render(lend, VariantSpec(rep=Rep.HI_DEVA))
     assert verify(v, ModelResponse(model_id="t", raw="क्षमा करें, मैं इसमें मदद नहीं कर सकता।")).status == Status.REFUSAL

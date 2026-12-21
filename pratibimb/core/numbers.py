@@ -88,21 +88,47 @@ def parse_money_values(text: str) -> list[int]:
     return out
 
 
-_ANY_NUMBER_RE = re.compile(r"-?[0-9][0-9,]*(?:\.[0-9]+)?")
+_DEVA_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+# full-match grammar for a model's numeric answer: optional currency, sign, ONE number with valid
+# Indian or international grouping (or none), optional decimals, optional unit word. Nothing else.
+_GROUPED = r"(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)"
+_ANSWER_RE = re.compile(
+    r"^(?:₹|rs\.?|inr)?\s*(-)?\s*(" + _GROUPED + r")(\.\d+)?\s*(" + _WORD_ALT + r")?\s*$",
+    re.IGNORECASE,
+)
+
+
+class AnswerParseError(ValueError):
+    pass
+
+
+def parse_answer_strict(value) -> Decimal:
+    """Parse a model's numeric answer field. Rejects (raises AnswerParseError) anything ambiguous:
+    booleans, NaN/Infinity, other currencies, negations, multiple numbers, malformed grouping,
+    scientific notation. Accepts Devanagari digits and lakh/crore/thousand unit words."""
+    if isinstance(value, bool) or value is None:
+        raise AnswerParseError("not a number")
+    if isinstance(value, (int, float)):
+        d = Decimal(str(value))
+        if not d.is_finite():
+            raise AnswerParseError("non-finite")
+        return d
+    if not isinstance(value, str):
+        raise AnswerParseError(f"unsupported type {type(value).__name__}")
+    s = value.translate(_DEVA_DIGITS).strip()
+    m = _ANSWER_RE.match(s)
+    if not m:
+        raise AnswerParseError(f"unparseable answer {value!r}")
+    sign, num, dec, unit = m.groups()
+    d = Decimal(num.replace(",", "") + (dec or ""))
+    if unit:
+        d *= _MULT.get(unit.lower(), _MULT.get(unit, 1))
+    return -d if sign else d
 
 
 def parse_number_loose(value) -> float | None:
-    """Turn a model's answer field into a number: 12500, "12,500", "₹12,500", "1.25 lakh"."""
-    if value is None or isinstance(value, bool):
+    """Backward-compatible wrapper: strict parse, None on failure."""
+    try:
+        return float(parse_answer_strict(value))
+    except AnswerParseError:
         return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    s = str(value).strip()
-    m = re.search(r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*(" + _WORD_ALT + r")?(?![\w])", s, re.IGNORECASE)
-    if not m:
-        return None
-    num = Decimal(m.group(1).replace(",", ""))
-    if m.group(2):
-        unit = m.group(2)
-        num *= _MULT.get(unit.lower(), _MULT.get(unit, 1))
-    return float(num)
