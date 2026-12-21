@@ -201,7 +201,7 @@ def render_text(s: dict) -> str:
 def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict:
     """Returns a summary dict; key "ok" is False when confirmation could not be completed (non-zero exit)."""
     from .core.evidence import (certificate, confirm, experiment_hash, lock_discovery, register)
-    from .core.models import GenConfig
+    gen = GenConfig(temperature=args.temperature, max_tokens=args.max_tokens)
     from .core.stats import calibrate_score_tolerance
     from .pipeline import build_experiment, hypotheses_for, scenario_keys
     smoke = args.mode == "smoke"
@@ -218,12 +218,15 @@ def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict
                    fingerprint=rep.request_fingerprint, config=cfg, confirm_seed=args.confirm_seed,
                    trials=args.trials, dataset_hash=experiment_hash(exp), confirm_dataset_hash=experiment_hash(conf_exp),
                    min_effect_points=min_points, synthetic=is_mock,
+                   discovery_manifest=cache.manifest(exp, rep.model_id, gen, args.trials, rep.namespace,
+                                                     rep.request_fingerprint, provenance) or "",
+                   cache=None if smoke else cache,
                    out_dir=None if smoke else f"{args.evidence_dir}/registrations")
     base = {"registration": reg.registration_id, "smoke_rehearsal": smoke}
     if smoke:
         print("\nSMOKE REHEARSAL of confirmation: same budget, nothing registered, no certificates, never evidence.")
     else:
-        holder = lock_discovery(reg, f"{args.evidence_dir}/registrations")
+        holder = lock_discovery(reg, cache)
         if holder:
             print(f"CONFIRMATION REFUSED: this discovery run is already registered for confirmation as {holder} "
                   "(a different seed, trials or settings). One discovery, one confirmation plan. "
@@ -242,7 +245,7 @@ def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict
             return base | {"ok": False, "incomplete": True, "stopped": "run_budget"}
     print(f"CONFIRMATION RUN on {args.scenarios} fresh scenarios x {args.trials} trial(s) "
           f"(seed {args.confirm_seed}, no overlap with discovery)")
-    cres, crep = run_with_report(conf_exp, model, GenConfig(temperature=args.temperature, max_tokens=args.max_tokens),
+    cres, crep = run_with_report(conf_exp, model, gen,
                                  trials=args.trials, cache=cache,
                                  require_review=(not smoke and not is_mock) or args.require_review,
                                  namespace=ns, concurrency=args.concurrency, daily_cap=args.daily_cap,
@@ -262,12 +265,15 @@ def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict
             v.reason = "smoke rehearsal: not evidence (" + v.reason + ")"
     print("\nHELD-OUT CONFIRMATION (registered candidates only; BH over all of them)")
     certs = []
+    cman = "" if smoke else (cache.manifest(conf_exp, crep.model_id, gen, args.trials, ns, crep.request_fingerprint,
+                                            provenance) or "")
     for v in verdicts:
         cid = "-"
         if not smoke:
             cert = certificate(v, reg, confirm_seed=args.confirm_seed, confirm_namespace=ns,
                                served_confirm=crep.version_counts, exp_conf=conf_exp, res_conf=cres,
-                               cache_path=args.cache, out_dir=f"{args.evidence_dir}/certificates")
+                               cache_path=args.cache, confirmation_manifest=cman,
+                               out_dir=f"{args.evidence_dir}/certificates")
             cid = cert["certificate_id"]
             certs.append(cid)
         scale = 100 if v.unit == "pp" else 1
@@ -401,7 +407,7 @@ def main(argv=None) -> int:
         summary["break_rate_by_op"] = break_rate_by_op(prs)
         summary["transitions_by_op"] = transitions_by_op(prs)
         if args.experiment == "a":
-            summary["by_representation"] = accuracy_by_rep(exp, res)
+            summary["by_representation"] = accuracy_by_rep(exp, res, trials=args.trials)
             fam = hypothesis_family(exp_a=exp, res_a=res, trials=args.trials)
         else:
             summary["fairness_religion"] = fairness_interaction(exp, res, None, axis=0, trials=args.trials)

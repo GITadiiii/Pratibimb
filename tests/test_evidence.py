@@ -15,7 +15,7 @@ def H(name, eff, p, sig=True):
 
 
 def _reg(tmp_path, cands):
-    return register(cands, model_spec="mock:x", served_models={}, experiment="a", seed=7, scenarios=20,
+    return register(cands, model_spec="mock:x", served_models={"x": 90}, experiment="a", seed=7, scenarios=20,
                     namespace="n", provenance="p", fingerprint="f", config={}, out_dir=tmp_path)
 
 

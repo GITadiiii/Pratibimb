@@ -206,6 +206,10 @@ class _HttpAdapter:
                                          timestamp=_now())
                 return resp.model_copy(update={"latency_ms": latency, "attempts": attempt + 1, "http_status": 200,
                                                "timestamp": _now()})
+            failed = self.model_failure(r.status, r.body)
+            if failed is not None:                        # the MODEL failed (not the service): record, never retry
+                return failed.model_copy(update={"latency_ms": latency, "attempts": attempt + 1,
+                                                 "http_status": r.status, "timestamp": _now()})
             last_err = f"HTTP {r.status}: {r.body[:4000]}"   # keep full provider evidence (quota metric etc.)
             if r.status in (401, 403):
                 raise AuthError(f"{self.model_id}: {last_err}")
@@ -226,6 +230,9 @@ class _HttpAdapter:
             self.retry.sleep(delay + self.retry.jitter())
         return ModelResponse(model_id=self.model_id, raw=None, error=last_err, attempts=attempt + 1,
                              http_status=status, timestamp=_now())
+
+
+_HttpAdapter.model_failure = lambda self, status, body: None   # providers override when an error is the model's
 
 
 def _is_int(x) -> bool:
@@ -447,7 +454,38 @@ class OllamaAdapter(_HttpAdapter):
             kw["retry"] = RetryPolicy(timeout=300.0)
         super().__init__(model, api_key=api_key or "local-ollama", **kw)
         base = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+        self.base = base
         self.url = f"{base}/api/chat"
+        self._digest: str | None = None
+        self._digest_tried = False
+
+    def weights_digest(self) -> str | None:
+        """The digest of the exact model weights behind the tag (from /api/tags); None if Ollama is unreachable.
+        A tag such as 'qwen3:4b' can point to different weights after a re-pull; the digest cannot."""
+        if not self._digest_tried:
+            self._digest_tried = True
+            try:
+                import urllib.request
+                with urllib.request.urlopen(f"{self.base}/api/tags", timeout=5) as r:
+                    tags = json.loads(r.read().decode())
+                for m in tags.get("models", []):
+                    if m.get("name") == self.model or m.get("model") == self.model:
+                        self._digest = (m.get("digest") or "")[:12] or None
+            except Exception:  # noqa: BLE001 - provenance stays the bare tag (reported as unverified)
+                self._digest = None
+        return self._digest
+
+    def model_failure(self, status, body):
+        """Ollama aborts generation with HTTP 500 when the model loops ("token repeat limit reached"). At
+        temperature 0 that repeats on every retry: it is the model's failure on this prompt, scored as TRUNCATED."""
+        if status == 500 and "repeat limit" in (body or ""):
+            return ModelResponse(model_id=self.model_id, raw="", resolved_model=self._served_id(self.model),
+                                 finish_reason="repeat_limit", provider_flag="truncated")
+        return None
+
+    def _served_id(self, tag):
+        d = self.weights_digest()
+        return f"{tag}@{d}" if d and tag else tag
 
     @classmethod
     def validate_extra(cls, extra: dict) -> list[str]:
@@ -481,12 +519,13 @@ class OllamaAdapter(_HttpAdapter):
         flag = "truncated" if fr == "length" else (None if fr in (None, "stop") else "abnormal")
         usage = {k: data[k] for k in ("prompt_eval_count", "eval_count", "total_duration", "load_duration")
                  if k in data}
-        return ModelResponse(model_id=self.model_id, raw=text, resolved_model=data.get("model"), usage=usage,
-                             finish_reason=fr, provider_flag=flag)
+        return ModelResponse(model_id=self.model_id, raw=text, resolved_model=self._served_id(data.get("model")),
+                             usage=usage, finish_reason=fr, provider_flag=flag)
 
     def fingerprint(self, config):
         url, _, payload = self.build("<<PROMPT>>", config)
-        blob = json.dumps({"url": url, "payload": payload, "account": "local"}, sort_keys=True)
+        blob = json.dumps({"url": url, "payload": payload, "account": "local", "weights": self.weights_digest()},
+                          sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 

@@ -107,7 +107,7 @@ class Verified(BaseModel):
     score: float | None = None           # Track B
     decision: str | None = None          # normalised decision/recommendation/answer string
     notes: list[str] = []
-    raw: str | None = None               # the model's raw reply (first 4000 chars), kept as evidence
+    raw: str | None = None               # the model's raw reply (up to the size limit), kept as evidence
 
 
 class JsonError(ValueError):
@@ -169,7 +169,7 @@ def verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verified
     """Never raises: any unexpected problem with a reply is MALFORMED (so a bad cached reply can't break replay)."""
     try:
         v = _verify(variant, resp, trial_id)
-        v.raw = resp.raw[:4000] if resp.raw else None
+        v.raw = resp.raw[:MAX_REPLY_CHARS + 1] if resp.raw else None
         return v
     except Exception as e:  # noqa: BLE001
         return Verified(variant_id=variant.variant_id, trial_id=trial_id, status=Status.MALFORMED,

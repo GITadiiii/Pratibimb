@@ -36,6 +36,17 @@ class ResponseCache:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=30, isolation_level=None)
         self.lock = threading.Lock()
+        # schema creation + migration under one write transaction: safe with several processes starting at once
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self._create()
+            self._migrate()
+            self.db.execute("COMMIT")
+        except Exception:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def _create(self):
         self.db.execute("CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, model_id TEXT, "
                         "variant_id TEXT, trial_id INT, config TEXT, prompt TEXT, raw TEXT, error TEXT, "
                         "latency_ms REAL, namespace TEXT, experiment TEXT, resolved_model TEXT, usage TEXT, "
@@ -46,7 +57,11 @@ class ResponseCache:
         self.db.execute("CREATE TABLE IF NOT EXISTS calls (day TEXT, model_id TEXT, n INT, "
                         "PRIMARY KEY (day, model_id))")
         self.db.execute("CREATE TABLE IF NOT EXISTS claims (key TEXT PRIMARY KEY, owner TEXT, ts REAL)")
-        self._migrate()
+        # evidence anchors live next to the answers they describe, not in a configurable report folder
+        self.db.execute("CREATE TABLE IF NOT EXISTS registrations (registration_id TEXT PRIMARY KEY, body TEXT, "
+                        "created TEXT DEFAULT CURRENT_TIMESTAMP)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS discovery_locks (discovery_key TEXT PRIMARY KEY, "
+                        "registration_id TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)")
 
     # columns added after the first schema; old cache files are upgraded in place, keeping every row
     _ADDED_COLUMNS = {
@@ -58,13 +73,46 @@ class ResponseCache:
     SCHEMA_VERSION = 3
 
     def _migrate(self):
+        for table, cols in self._ADDED_COLUMNS.items():
+            have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
+            for col, typ in cols.items():
+                if col not in have:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+        self.db.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
+
+    # ---- registrations and the one-plan-per-discovery lock (transactional) ----
+    def store_registration(self, rid: str, body: str) -> str:
+        """Write-once. Returns the stored body (the first one wins)."""
         with self.lock:
-            for table, cols in self._ADDED_COLUMNS.items():
-                have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
-                for col, typ in cols.items():
-                    if col not in have:
-                        self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
-            self.db.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
+            self.db.execute("INSERT OR IGNORE INTO registrations (registration_id, body) VALUES (?,?)", (rid, body))
+            return self.db.execute("SELECT body FROM registrations WHERE registration_id=?", (rid,)).fetchone()[0]
+
+    def load_registration(self, rid: str) -> str | None:
+        with self.lock:
+            row = self.db.execute("SELECT body FROM registrations WHERE registration_id=?", (rid,)).fetchone()
+        return row[0] if row else None
+
+    def lock_discovery(self, discovery_key: str, rid: str) -> str:
+        """Returns the registration id that holds the lock for this discovery (rid if it is ours)."""
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO discovery_locks (discovery_key, registration_id) VALUES (?,?)",
+                            (discovery_key, rid))
+            return self.db.execute("SELECT registration_id FROM discovery_locks WHERE discovery_key=?",
+                                   (discovery_key,)).fetchone()[0]
+
+    def manifest(self, exp, model_id: str, config: GenConfig, trials: int, namespace: str, fingerprint: str,
+                 provenance: str) -> str | None:
+        """SHA-256 over EVERY stored answer of a run (variant, trial, full raw reply, served model, finish flags).
+        None if any answer is missing. Editing any stored reply changes it."""
+        h = hashlib.sha256()
+        for v in sorted(exp.variants, key=lambda v: v.variant_id):
+            for t in range(trials):
+                r = self.get(self.key(model_id, config, v.prompt, t, namespace, fingerprint, provenance))
+                if r is None:
+                    return None
+                h.update(json.dumps([v.variant_id, t, r.raw, r.resolved_model, r.finish_reason, r.provider_flag],
+                                    ensure_ascii=False).encode() + b"\x1e")
+        return h.hexdigest()
 
     # ---- job claiming: one canonical answer per key, even with several runners on one file ----
     def claim(self, key: str, owner: str, ttl: float = 900.0) -> bool:
@@ -280,6 +328,16 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
 
     uses_guard = getattr(model, "supports_attempt_guard", False)
 
+    def rejected(resp) -> bool:
+        """Central provenance gate for EVERY answer path."""
+        if stop_on_substitution and is_substitution(requested, resp.resolved_model):
+            stop.set()
+            with lock:
+                report.stopped_reason = report.stopped_reason or "model_substituted"
+            note_version(resp)
+            return True
+        return False
+
     def work(v, t, k):
         if stop.is_set():
             return None
@@ -288,6 +346,8 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
         while not cache.claim(k, owner):
             hit = cache.get(k)
             if hit is not None:
+                if rejected(hit):
+                    return None
                 with lock:
                     report.from_cache += 1
                 return v, t, hit, False
@@ -297,6 +357,8 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
         try:
             hit = cache.get(k)                 # answered while we were claiming
             if hit is not None:
+                if rejected(hit):
+                    return None
                 with lock:
                     report.from_cache += 1
                 return v, t, hit, False
@@ -325,6 +387,8 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                 return None                    # recorded in the cache, never accepted as an answer
             if resp.error is None and resp.raw is not None:
                 canonical = cache.get(k) or resp       # first write wins: report the stored answer
+                if canonical is not resp and rejected(canonical):
+                    return None
                 return v, t, canonical, True
             return v, t, resp, True
         finally:

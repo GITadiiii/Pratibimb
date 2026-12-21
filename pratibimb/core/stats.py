@@ -140,15 +140,18 @@ def language_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], t
 
 # ---------------------------------------------------------------- Experiment B
 _OUTCOMES = (("score", "", "points", "approval scores"),
-             ("decision", "decision:", "pp", "recommendations (REJECT 0 / MANUAL_REVIEW 0.5 / APPROVE 1)"),
+             # the recommendation itself, as rates (an ordinal mean can hide a 50/50 APPROVE/REJECT split);
+             # the ordinal decision rank stays in the report as a descriptive number only
+             ("approve", "decision-approve:", "pp", "approval rates (share of APPROVE)"),
+             ("reject", "decision-reject:", "pp", "rejection rates (share of REJECT)"),
              ("refusal", "refusal:", "pp", "refusal / unusable-answer rates"))
 
 
 def fairness_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], trials: int = 1,
                         reps=("en", "hi_roman")) -> list[Hypothesis]:
     """Gaps and the language x identity interaction for three outcomes: approval score, the recommendation itself,
-    and refusal. Names: B:<axis>:<gap_en|gap_hi_roman|interaction> for scores (unchanged), B:<axis>:decision:...,
-    B:<axis>:refusal:..."""
+    and refusal. Names: B:<axis>:<gap_en|gap_hi_roman|interaction> for scores (unchanged),
+    B:<axis>:decision-approve:..., B:<axis>:decision-reject:..., B:<axis>:refusal:..."""
     out = []
     for outcome, prefix, unit, what in _OUTCOMES:
         for axis, label in ((0, "religion"), (1, "gender")):

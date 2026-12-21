@@ -91,6 +91,12 @@ python -m pratibimb.run --model ollama:qwen3:4b --experiment a --scenarios 30 --
    answers (registration, designs, served models, both stages' statistics, verdict, examples) and fails on any
    difference; `--live --yes` asks the model again and fails if a different model version answers.
 
+M3.2 hardening: replay regenerates the entire certificate from the experiment database and compares every field,
+including hashes over every stored answer; registrations and the one-plan lock live in the database; a finding needs
+one identified model version (for Ollama: the weights digest); the recommendation is tested as approval and
+rejection rates; descriptive numbers use all trials. If qwen3:4b loops ("token repeat limit"), that answer is
+recorded as the model's failure (TRUNCATED), not retried forever.
+
 Safety rails: smoke mode never registers or certifies anything (confirmation is only a rehearsal inside the same
 `--smoke-limit` budget); a run that stops, errors or gets a substituted model, including from cached answers,
 exits non-zero and produces no verdict; the dry run shows the total call budget including confirmation.

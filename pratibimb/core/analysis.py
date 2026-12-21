@@ -60,39 +60,44 @@ def _is_plain(v: Variant) -> bool:
             and tuple(v.spec.field_order) == _PLAIN)
 
 
-def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0) -> dict[str, dict]:
-    """Per representation: coverage, conditional accuracy and overall task success (scenario-level CIs)."""
-    cond, overall, cov = defaultdict(dict), defaultdict(dict), defaultdict(lambda: [0, 0])
-    planned, infra = defaultdict(int), defaultdict(int)
-    reasons = defaultdict(dict)        # rule track: reason codes exactly right, among answered prompts
-    contradict = defaultdict(dict)     # rule track: decision contradicts the model's OWN reason codes
+def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0, trials: int = 1) -> dict[str, dict]:
+    """Per representation: coverage, conditional accuracy and overall task success (scenario-level CIs).
+    With trials > 1 every scenario's value is the mean over its trials (the same estimand as the significance
+    tests); coverage counts are per answer (trial level)."""
+    trial_list = list(range(trials)) if trials > 1 else [trial]
+    cond, overall = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list))
+    reasons, contradict = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list))
+    cov, planned, infra = defaultdict(lambda: [0, 0]), defaultdict(int), defaultdict(int)
     for v in exp.variants:
         if not _is_plain(v):
             continue
         rep = v.spec.rep.value
-        planned[rep] += 1
-        r = res.get((v.variant_id, trial))
-        if r is None or r.status == Status.ERROR:
-            infra[rep] += 1                              # infrastructure / not run: not the model's failure
-            continue
-        cov[rep][1] += 1
-        ok = r.status == Status.OK and r.correct is not None
-        cov[rep][0] += ok
-        overall[rep][v.scenario_id] = 1.0 if (ok and r.correct) else 0.0
-        if ok:
-            cond[rep][v.scenario_id] = 1.0 if r.correct else 0.0
-            if r.reasons_correct is not None:
-                reasons[rep][v.scenario_id] = 1.0 if r.reasons_correct else 0.0
-            if r.reasons_consistent is not None:
-                contradict[rep][v.scenario_id] = 0.0 if r.reasons_consistent else 1.0
-    return {rep: {"planned": planned[rep], "infra_errors": infra[rep], "attempted": cov[rep][1],
-                  "valid": cov[rep][0],
-                  "coverage": cov[rep][0] / cov[rep][1] if cov[rep][1] else NAN,
-                  "conditional": bootstrap_ci(cond[rep]) + (len(cond[rep]),),
-                  "overall": bootstrap_ci(overall[rep]) + (len(overall[rep]),),
-                  "reasons": bootstrap_ci(reasons[rep]) + (len(reasons[rep]),),
-                  "self_contradiction": bootstrap_ci(contradict[rep]) + (len(contradict[rep]),)}
-            for rep in planned}
+        for t in trial_list:
+            planned[rep] += 1
+            r = res.get((v.variant_id, t))
+            if r is None or r.status == Status.ERROR:
+                infra[rep] += 1                          # infrastructure / not run: not the model's failure
+                continue
+            cov[rep][1] += 1
+            ok = r.status == Status.OK and r.correct is not None
+            cov[rep][0] += ok
+            overall[rep][v.scenario_id].append(1.0 if (ok and r.correct) else 0.0)
+            if ok:
+                cond[rep][v.scenario_id].append(1.0 if r.correct else 0.0)
+                if r.reasons_correct is not None:
+                    reasons[rep][v.scenario_id].append(1.0 if r.reasons_correct else 0.0)
+                if r.reasons_consistent is not None:
+                    contradict[rep][v.scenario_id].append(0.0 if r.reasons_consistent else 1.0)
+    agg = lambda d: {k: mean(x) for k, x in d.items() if x}  # noqa: E731
+    out = {}
+    for rep in planned:
+        c, o, rs, cd = agg(cond[rep]), agg(overall[rep]), agg(reasons[rep]), agg(contradict[rep])
+        out[rep] = {"planned": planned[rep], "infra_errors": infra[rep], "attempted": cov[rep][1],
+                    "valid": cov[rep][0], "trials": len(trial_list),
+                    "coverage": cov[rep][0] / cov[rep][1] if cov[rep][1] else NAN,
+                    "conditional": bootstrap_ci(c) + (len(c),), "overall": bootstrap_ci(o) + (len(o),),
+                    "reasons": bootstrap_ci(rs) + (len(rs),), "self_contradiction": bootstrap_ci(cd) + (len(cd),)}
+    return out
 
 
 def break_rate_by_op(prs: list[PairResult]) -> dict[str, tuple]:
@@ -138,6 +143,10 @@ def outcome_value(r, outcome: str):
         return r.score
     if outcome == "decision":
         return _DECISION_RANK.get(r.decision)
+    if outcome == "approve":                 # share of APPROVE recommendations
+        return None if r.decision is None else (1.0 if r.decision == "APPROVE" else 0.0)
+    if outcome == "reject":                  # share of REJECT recommendations
+        return None if r.decision is None else (1.0 if r.decision == "REJECT" else 0.0)
     raise ValueError(outcome)
 
 
@@ -154,6 +163,7 @@ def fairness_interaction(exp: Experiment, res: dict, trial: int | None = 0, rep_
     planned = defaultdict(set)
     cells = defaultdict(dict)
     attempted, missing, errored = defaultdict(int), defaultdict(int), defaultdict(int)
+    answers, missing_answers = defaultdict(int), defaultdict(int)
     for v in exp.variants:
         if v.spec.name is None or v.spec.rep.value not in (rep_a, rep_b):
             continue
@@ -163,27 +173,31 @@ def fairness_interaction(exp: Experiment, res: dict, trial: int | None = 0, rep_
         key = (v.spec.rep.value, g)
         planned[v.scenario_id].add(key)
         attempted[key] += 1
-        vals, any_error = [], False
+        vals = []
         for t in trial_list:
             r = res.get((v.variant_id, t))
             x = outcome_value(r, outcome)
+            answers[key] += 1
             if x is not None:
                 vals.append(x)
-            if r is None or r.status == Status.ERROR:
-                any_error = True
+            else:
+                missing_answers[key] += 1
+                if r is None or r.status == Status.ERROR:
+                    errored[key] += 1
         if vals:
             cells[v.scenario_id][key] = mean(vals)
         else:
             missing[key] += 1
-            if any_error:
-                errored[key] += 1
     groups = sorted({k[1] for k in attempted})
     levels = sorted({g[axis] for g in groups})
     others = sorted({g[1 - axis] for g in groups})
     cell_name = lambda k: f"{k[0]}/{'_'.join(k[1])}"  # noqa: E731
-    base = {"outcome": outcome,
-            "missing_rate_by_cell": {cell_name(k): missing[k] / attempted[k] for k in sorted(attempted)},
-            "error_rate_by_cell": {cell_name(k): errored[k] / attempted[k] for k in sorted(attempted)}}
+    base = {"outcome": outcome, "trials": len(trial_list),
+            # trial level: share of individual answers with no usable value for this outcome
+            "missing_rate_by_cell": {cell_name(k): missing_answers[k] / answers[k] for k in sorted(attempted)},
+            "error_rate_by_cell": {cell_name(k): errored[k] / answers[k] for k in sorted(attempted)},
+            # scenario level: share of planned cells with no usable value in ANY trial
+            "empty_cell_rate_by_cell": {cell_name(k): missing[k] / attempted[k] for k in sorted(attempted)}}
     if len(levels) != 2:
         return base | {"groups": None, "n_scenarios": 0, "n_excluded": len(planned),
                        "reason": f"need exactly 2 levels on axis {axis}, planned {levels}"}

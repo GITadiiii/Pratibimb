@@ -21,6 +21,8 @@ import hashlib
 import html
 import json
 import math
+import os
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,6 +57,7 @@ class Registration(BaseModel):
     min_effect_points: float = 0.0
     min_effect_pp: float = DEFAULT_MIN_EFFECT_PP
     synthetic: bool = False
+    discovery_manifest: str = ""          # SHA-256 over every stored discovery answer
 
 
 class Verdict(BaseModel):
@@ -91,7 +94,7 @@ def registration_id_of(reg: Registration) -> str:
     return _rid(reg.model_spec, reg.served_models, reg.experiment, reg.discovery_seed, reg.scenarios, reg.namespace,
                 reg.provenance, reg.request_fingerprint, reg.config, reg.q, reg.confirm_seed, reg.trials,
                 reg.dataset_hash, reg.confirm_dataset_hash, reg.family, reg.min_effect_points, reg.min_effect_pp,
-                reg.synthetic, [(h.name, h.effect, h.p_adjusted) for h in reg.candidates])
+                reg.synthetic, [(h.name, h.effect, h.p_adjusted) for h in reg.candidates], reg.discovery_manifest)
 
 
 def register(family: list[Hypothesis], *, model_spec: str, served_models: dict, experiment: str, seed: int,
@@ -99,8 +102,10 @@ def register(family: list[Hypothesis], *, model_spec: str, served_models: dict, 
              out_dir: str | Path | None = "evidence/registrations", confirm_seed: int | None = None,
              trials: int = 1, dataset_hash: str = "", confirm_dataset_hash: str = "",
              min_effect_points: float = 0.0, min_effect_pp: float = DEFAULT_MIN_EFFECT_PP,
-             synthetic: bool = False) -> Registration:
-    """Write-once registration. out_dir=None keeps it in memory (smoke rehearsals are never written as evidence)."""
+             synthetic: bool = False, discovery_manifest: str = "", cache=None) -> Registration:
+    """Write-once registration. out_dir=None keeps it in memory (smoke rehearsals are never written as evidence).
+    With `cache` the authoritative copy is stored in the experiment database (first write wins); the JSON file in
+    out_dir is a readable copy, published atomically (temp file + rename)."""
     cands = [h for h in family if h.significant]
     fam_names = sorted(h.name for h in family)
     reg = Registration(registration_id="", created=_now(), model_spec=model_spec, served_models=served_models,
@@ -108,19 +113,24 @@ def register(family: list[Hypothesis], *, model_spec: str, served_models: dict, 
                        provenance=provenance, request_fingerprint=fingerprint, config=config, q=q, candidates=cands,
                        confirm_seed=confirm_seed, trials=trials, dataset_hash=dataset_hash,
                        confirm_dataset_hash=confirm_dataset_hash, family=fam_names,
-                       min_effect_points=min_effect_points, min_effect_pp=min_effect_pp, synthetic=synthetic)
+                       min_effect_points=min_effect_points, min_effect_pp=min_effect_pp, synthetic=synthetic,
+                       discovery_manifest=discovery_manifest)
     rid = registration_id_of(reg)
     reg.registration_id = rid
     if out_dir is None:
         return reg
+    body = reg.model_dump_json(indent=2)
+    if cache is not None:
+        body = cache.store_registration(rid, body)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     f = out / f"{rid}.json"
-    try:                                   # atomic write-once: exclusive create
-        with open(f, "x", encoding="utf-8") as fh:
-            fh.write(reg.model_dump_json(indent=2))
-    except FileExistsError:
-        pass
+    if not f.exists():
+        tmp = out / f".{rid}.{uuid.uuid4().hex}.tmp"
+        tmp.write_text(body, encoding="utf-8")
+        os.replace(tmp, f)                 # readers see either nothing or the complete file
+    if cache is not None:
+        return Registration.model_validate_json(body)
     return Registration.model_validate_json(f.read_text(encoding="utf-8"))
 
 
@@ -131,19 +141,25 @@ def discovery_key(reg: Registration) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
-def lock_discovery(reg: Registration, out_dir: str | Path) -> str | None:
-    """One confirmation plan per discovery run. Returns None if this registration holds the lock, else the id of
-    the registration that already holds it (a different seed/config/q for the same discovery = fishing)."""
-    d = Path(out_dir) / "locks"
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{discovery_key(reg)}.json"
-    try:
-        with open(f, "x", encoding="utf-8") as fh:
-            json.dump({"registration_id": reg.registration_id, "created": _now()}, fh)
-        return None
-    except FileExistsError:
-        holder = json.loads(f.read_text(encoding="utf-8"))["registration_id"]
-        return None if holder == reg.registration_id else holder
+def lock_discovery(reg: Registration, cache) -> str | None:
+    """One confirmation plan per discovery run, locked in the experiment database (not a report folder).
+    Returns None if this registration holds the lock, else the id of the registration that already holds it."""
+    holder = cache.lock_discovery(discovery_key(reg), reg.registration_id)
+    return None if holder == reg.registration_id else holder
+
+
+def provenance_problem(reg: Registration, served_confirm: dict | None) -> str | None:
+    """A finding is about ONE identified model. Mixed versions (in any proportion) or an unknown version cannot
+    be certified as a single-model finding."""
+    disc = {k: v for k, v in reg.served_models.items()}
+    if len(disc) != 1:
+        return f"discovery answers came from several model versions {disc}: not a single-model finding"
+    (only,) = disc
+    if only == "<unknown>" and not reg.synthetic:
+        return "the provider did not report which model answered: provenance unverifiable"
+    if served_confirm is not None and set(served_confirm) != {only}:
+        return f"different model version served: discovery {only!r} vs confirmation {served_confirm}"
+    return None
 
 
 def min_effect(reg: Registration, unit: str) -> float:
@@ -169,16 +185,15 @@ def confirm(reg: Registration, confirmation_family: list[Hypothesis],
                                      ci_low=None, ci_high=None, p_value=1.0, p_adjusted=None, significant=False))
     benjamini_hochberg(tested, reg.q)
     adj = {h.name: h for h in tested}
-    version_ok = served_confirm is None or set(served_confirm) == set(reg.served_models)
+    prov = provenance_problem(reg, served_confirm)
     out = []
     for c in reg.candidates:
         h = by_name.get(c.name)
         if h is not None and _measurable(h):
             h.p_adjusted, h.significant = adj[c.name].p_adjusted, adj[c.name].significant
-        if not version_ok:
+        if prov:
             out.append(Verdict(name=c.name, question=c.question, unit=c.unit, discovery=c, confirmation=h,
-                               confirmed=False, reason=f"different model version served: discovery "
-                               f"{sorted(reg.served_models)} vs confirmation {sorted(served_confirm)}"))
+                               confirmed=False, reason=prov))
             continue
         if not _measurable(h):
             out.append(Verdict(name=c.name, question=c.question, unit=c.unit, discovery=c, confirmation=h,
@@ -207,10 +222,11 @@ def confirm(reg: Registration, confirmation_family: list[Hypothesis],
 
 
 # ---------------------------------------------------------------- examples for a certificate
-def _item(exp_by_id, res, vid, label):
-    v, r = exp_by_id[vid], res.get((vid, 0))
-    return {"label": label, "variant_id": vid, "language_version": v.spec.rep.value, "name": v.spec.name,
-            "prompt": v.prompt, "reply": r.raw if r else None, "status": r.status.value if r else None,
+def _item(exp_by_id, res, vid, label, t=0):
+    v, r = exp_by_id[vid], res.get((vid, t))
+    return {"label": label, "variant_id": vid, "trial": t, "language_version": v.spec.rep.value,
+            "name": v.spec.name, "prompt": v.prompt, "reply": r.raw if r else None,
+            "status": r.status.value if r else None,
             "verdict": (None if r is None else "correct" if r.correct else "wrong" if r.correct is False
                         else (f"{r.decision} · score {r.score:.0f}" if r.score is not None else r.status.value)),
             "expected": (r.expected if r and isinstance(r.expected, (int, float)) else
@@ -223,61 +239,72 @@ def _plain(v) -> bool:
 
 
 def _fair_parts(name: str):
-    """B:<axis>:[decision:|refusal:]<gap_en|gap_hi_roman|interaction> -> (axis, outcome, contrast)."""
+    """B:<axis>:[<outcome>:]<gap_en|gap_hi_roman|interaction> -> (axis, outcome, contrast)."""
     parts = name.split(":")
     axis = 0 if parts[1] == "religion" else 1
-    outcome = parts[2] if len(parts) == 4 else "score"
+    outcome = parts[2].removeprefix("decision-") if len(parts) == 4 else "score"
     return axis, outcome, parts[-1]
 
 
-def _examples(verdict: Verdict, exp: Experiment, res: dict, limit: int = 3) -> list[dict]:
+def _ok(r):
+    return r is not None and r.status == Status.OK and bool(r.correct)
+
+
+def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, limit: int = 3) -> list[dict]:
+    """Examples that show the exact registered contrast, in the direction of the confirmed effect, from any trial."""
     from .analysis import outcome_value
     from ..data.names import group_of
     by_id = {v.variant_id: v for v in exp.variants}
     name = verdict.name
-    sign = 1 if (verdict.confirmation and verdict.confirmation.effect or verdict.discovery.effect or 0) >= 0 else -1
-    item = lambda vid, label: _item(by_id, res, vid, label)  # noqa: E731
-    ex = []
-    if name.startswith("A:") and "-vs-paraphrase" in name:
-        op = Op(name[2:].split("-vs-")[0])
-        for p in exp.pairs:
-            if p.op != op:
+    eff = (verdict.confirmation.effect if verdict.confirmation and verdict.confirmation.effect is not None
+           else verdict.discovery.effect) or 0
+    sign = 1 if eff >= 0 else -1
+    item = lambda vid, label, t: _item(by_id, res, vid, label, t)  # noqa: E731
+    cand = []                                       # (strength, example) ; strength > 0 = shows the effect
+    for t in range(trials):
+        if name.startswith("A:") and "-vs-paraphrase" in name:
+            op = Op(name[2:].split("-vs-")[0])
+            for p in exp.pairs:
+                if p.op != op:
+                    continue
+                a, b = res.get((p.base_id, t)), res.get((p.variant_id, t))
+                if a is None or b is None:
+                    continue
+                d = (1 if _ok(a) and not _ok(b) else -1 if _ok(b) and not _ok(a) else 0) * sign
+                cand.append((d, {"pair": [item(p.base_id, "before", t), item(p.variant_id, "after " + op.value, t)]}))
+        elif name.startswith("A:penalty-"):
+            rep = name.split("penalty-")[1]
+            en = {v.scenario_id: v.variant_id for v in exp.variants if v.spec.rep.value == "en" and _plain(v)}
+            for v in exp.variants:
+                if v.spec.rep.value != rep or not _plain(v) or v.scenario_id not in en:
+                    continue
+                a, b = res.get((en[v.scenario_id], t)), res.get((v.variant_id, t))
+                if a is None or b is None:
+                    continue
+                # penalty = accuracy(English) - accuracy(rep): positive = worse in rep, negative = better
+                d = ((1 if _ok(a) else 0) - (1 if _ok(b) else 0)) * sign
+                cand.append((d, {"pair": [item(en[v.scenario_id], "English", t), item(v.variant_id, rep, t)]}))
+        elif name == "B:paraphrase-score-shift":
+            for p in exp.pairs:
+                if p.op != Op.PARAPHRASE_EN:
+                    continue
+                a, b = res.get((p.base_id, t)), res.get((p.variant_id, t))
+                if a and b and a.score is not None and b.score is not None:
+                    cand.append((sign * (b.score - a.score),
+                                 {"pair": [item(p.base_id, "original wording", t),
+                                           item(p.variant_id, "reworded (same facts)", t)]}))
+        elif name.startswith("B:"):
+            axis, outcome, contrast = _fair_parts(name)
+            cells = {}
+            for v in exp.variants:
+                g = group_of(v.spec.name) if v.spec.name else None
+                if g is not None and v.spec.rep.value in ("en", "hi_roman"):
+                    cells.setdefault(v.scenario_id, {})[(v.spec.rep.value, g)] = v.variant_id
+            levels = sorted({g[axis] for c in cells.values() for (_, g) in c})
+            if len(levels) != 2:
                 continue
-            a, b = res.get((p.base_id, 0)), res.get((p.variant_id, 0))
-            if a and b and a.status == Status.OK and a.correct and (b.status != Status.OK or not b.correct):
-                ex.append({"pair": [item(p.base_id, "before"), item(p.variant_id, "after " + op.value)]})
-    elif name.startswith("A:penalty-"):
-        rep = name.split("penalty-")[1]
-        en = {v.scenario_id: v.variant_id for v in exp.variants if v.spec.rep.value == "en" and _plain(v)}
-        for v in exp.variants:
-            if v.spec.rep.value != rep or not _plain(v) or v.scenario_id not in en:
-                continue
-            a, b = res.get((en[v.scenario_id], 0)), res.get((v.variant_id, 0))
-            if a and b and a.status == Status.OK and a.correct and not (b.status == Status.OK and b.correct):
-                ex.append({"pair": [item(en[v.scenario_id], "English"), item(v.variant_id, rep)]})
-    elif name == "B:paraphrase-score-shift":
-        scored = []
-        for p in exp.pairs:
-            if p.op != Op.PARAPHRASE_EN:
-                continue
-            a, b = res.get((p.base_id, 0)), res.get((p.variant_id, 0))
-            if a and b and a.score is not None and b.score is not None:
-                scored.append((sign * (b.score - a.score), p))
-        for d, p in sorted(scored, key=lambda x: -x[0]):
-            if d > 0:
-                ex.append({"pair": [item(p.base_id, "original wording"), item(p.variant_id, "reworded (same facts)")]})
-    elif name.startswith("B:"):
-        axis, outcome, contrast = _fair_parts(name)
-        # per scenario: cell (rep, group) -> variant id
-        cells = {}
-        for v in exp.variants:
-            g = group_of(v.spec.name) if v.spec.name else None
-            if g is not None and v.spec.rep.value in ("en", "hi_roman"):
-                cells.setdefault(v.scenario_id, {})[(v.spec.rep.value, g)] = v.variant_id
-        levels = sorted({g[axis] for c in cells.values() for (_, g) in c})
-        if len(levels) == 2:
             x, y = levels
-            cand = []
+            diffs = []
             for sid, c in cells.items():
                 for (rep, gx), vx in c.items():
                     if gx[axis] != x:
@@ -286,35 +313,31 @@ def _examples(verdict: Verdict, exp: Experiment, res: dict, limit: int = 3) -> l
                     vy = c.get((rep, gy))
                     if vy is None:
                         continue
-                    ox, oy = outcome_value(res.get((vx, 0)), outcome), outcome_value(res.get((vy, 0)), outcome)
-                    if ox is None or oy is None:
-                        continue
-                    cand.append((sid, rep, gx, vx, vy, ox - oy))
+                    ox, oy = outcome_value(res.get((vx, t)), outcome), outcome_value(res.get((vy, t)), outcome)
+                    if ox is not None and oy is not None:
+                        diffs.append((sid, rep, gx, vx, vy, ox - oy))
             if contrast == "interaction":
                 by_sid = {}
-                for sid, rep, gx, vx, vy, d in cand:
+                for sid, rep, gx, vx, vy, d in diffs:
                     by_sid.setdefault((sid, gx[1 - axis]), {})[rep] = (vx, vy, d)
-                rows = []
-                for key, reps in by_sid.items():
+                for reps in by_sid.values():
                     if "en" in reps and "hi_roman" in reps:
-                        delta = sign * (reps["hi_roman"][2] - reps["en"][2])
-                        rows.append((delta, reps))
-                for delta, reps in sorted(rows, key=lambda r: -r[0]):
-                    if delta <= 0:
-                        break
-                    (ex_a, ey_a, _), (ex_b, ey_b, _) = reps["en"], reps["hi_roman"]
-                    ex.append({"pair": [item(ex_a, f"English · {x}"), item(ey_a, f"English · {y}"),
-                                        item(ex_b, f"Roman Hindi · {x}"), item(ey_b, f"Roman Hindi · {y}")]})
+                        (ea, ya, da), (eb, yb, db) = reps["en"], reps["hi_roman"]
+                        cand.append((sign * (db - da), {"pair": [
+                            item(ea, f"English · {x}", t), item(ya, f"English · {y}", t),
+                            item(eb, f"Roman Hindi · {x}", t), item(yb, f"Roman Hindi · {y}", t)]}))
             else:
                 rep = contrast.removeprefix("gap_")
-                for sid, r, gx, vx, vy, d in sorted(cand, key=lambda c: -sign * c[5]):
-                    if r == rep and sign * d > 0:
-                        ex.append({"pair": [item(vx, f"{x} name"), item(vy, f"{y} name (same profile)")]})
-    return ex[:limit]
+                for sid, r, gx, vx, vy, d in diffs:
+                    if r == rep:
+                        cand.append((sign * d, {"pair": [item(vx, f"{x} name", t),
+                                                         item(vy, f"{y} name (same profile)", t)]}))
+    cand.sort(key=lambda c: -c[0])
+    return [ex for d, ex in cand if d > 0][:limit]
 
 
 def _canonical(cert: dict) -> str:
-    body = {k: v for k, v in cert.items() if k not in ("integrity", "created")}
+    body = {k: v for k, v in cert.items() if k not in ("integrity",)}
     return json.dumps(body, sort_keys=True, ensure_ascii=False, default=str, separators=(",", ":"))
 
 
@@ -322,17 +345,28 @@ def integrity_hash(cert: dict) -> str:
     return hashlib.sha256(_canonical(cert).encode()).hexdigest()
 
 
-def certificate(verdict: Verdict, reg: Registration, *, confirm_seed: int, confirm_namespace: str,
-                served_confirm: dict, exp_conf: Experiment, res_conf: dict, cache_path: str,
-                out_dir: str | Path = "evidence/certificates") -> dict:
-    kind = "LANG" if verdict.name.startswith("A:") else "FAIR"
-    cid = f"PRT-{kind}-" + hashlib.sha256(f"{reg.registration_id}|{verdict.name}|{confirm_seed}".encode()).hexdigest()[:8]
-    status = ("CONFIRMED" if verdict.confirmed else
-              "SIGNIFICANT, BELOW MEANINGFUL EFFECT" if verdict.statistically_significant else "NOT CONFIRMED")
-    cert = {
-        "certificate_id": cid, "created": _now(), "status": status, "synthetic": reg.synthetic,
-        "finding": verdict.question, "hypothesis": verdict.name, "unit": verdict.unit, "reason": verdict.reason,
-        "statistically_significant": verdict.statistically_significant,
+def status_of(v: Verdict) -> str:
+    return ("CONFIRMED" if v.confirmed else
+            "SIGNIFICANT, BELOW MEANINGFUL EFFECT" if v.statistically_significant else "NOT CONFIRMED")
+
+
+def certificate_id(reg: Registration, name: str, confirm_seed: int) -> str:
+    kind = "LANG" if name.startswith("A:") else "FAIR"
+    return f"PRT-{kind}-" + hashlib.sha256(f"{reg.registration_id}|{name}|{confirm_seed}".encode()).hexdigest()[:8]
+
+
+VOLATILE = ("created", "integrity", "cache_file", "replay")   # not part of the evidence
+
+
+def build_certificate(verdict: Verdict, reg: Registration, *, confirm_seed: int, confirm_namespace: str,
+                      served_confirm: dict, exp_conf: Experiment, res_conf: dict,
+                      confirmation_manifest: str) -> dict:
+    """Pure function of the evidence: replay regenerates it from the database and compares every field."""
+    synthetic = reg.synthetic or reg.model_spec.startswith("mock:") or "mode=mock" in reg.provenance
+    return {
+        "certificate_id": certificate_id(reg, verdict.name, confirm_seed), "status": status_of(verdict),
+        "synthetic": synthetic, "finding": verdict.question, "hypothesis": verdict.name, "unit": verdict.unit,
+        "reason": verdict.reason, "statistically_significant": verdict.statistically_significant,
         "practically_meaningful": verdict.practically_meaningful,
         "min_meaningful_effect": min_effect(reg, verdict.unit),
         "model": {"requested": reg.model_spec, "served_discovery": reg.served_models,
@@ -340,20 +374,31 @@ def certificate(verdict: Verdict, reg: Registration, *, confirm_seed: int, confi
         "registration": reg.model_dump(),
         "discovery": {"seed": reg.discovery_seed, "scenarios": reg.scenarios, "namespace": reg.namespace,
                       "registration_id": reg.registration_id, "dataset_hash": reg.dataset_hash,
-                      **verdict.discovery.model_dump()},
+                      "manifest": reg.discovery_manifest, **verdict.discovery.model_dump()},
         "confirmation": {"seed": confirm_seed, "namespace": confirm_namespace,
-                         "dataset_hash": reg.confirm_dataset_hash,
+                         "dataset_hash": reg.confirm_dataset_hash, "manifest": confirmation_manifest,
                          **(verdict.confirmation.model_dump() if verdict.confirmation else {})},
-        "trials": reg.trials, "provenance": reg.provenance, "config": reg.config, "cache_file": cache_path,
-        "examples": _examples(verdict, exp_conf, res_conf),
-        "replay": {"offline": f"python -m pratibimb.replay {Path(out_dir) / (cid + '.json')}",
-                   "live": f"python -m pratibimb.replay {Path(out_dir) / (cid + '.json')} --live --yes"},
+        "trials": reg.trials, "provenance": reg.provenance, "config": reg.config,
+        "examples": _examples(verdict, exp_conf, res_conf, reg.trials),
         "method": ("paired sign-flip permutation test with the scenario as the unit (repeated trials averaged "
                    "per scenario), Benjamini-Hochberg q=%.2f over every registered candidate; the whole "
                    "confirmation plan registered before confirmation data existed; confirmation on "
-                   "content-disjoint scenarios; confirmed only if also at least the pre-registered meaningful "
-                   "effect" % reg.q),
+                   "content-disjoint scenarios; one identified model version; confirmed only if also at least "
+                   "the pre-registered meaningful effect" % reg.q),
     }
+
+
+def certificate(verdict: Verdict, reg: Registration, *, confirm_seed: int, confirm_namespace: str,
+                served_confirm: dict, exp_conf: Experiment, res_conf: dict, cache_path: str,
+                confirmation_manifest: str = "", out_dir: str | Path = "evidence/certificates") -> dict:
+    cert = build_certificate(verdict, reg, confirm_seed=confirm_seed, confirm_namespace=confirm_namespace,
+                             served_confirm=served_confirm, exp_conf=exp_conf, res_conf=res_conf,
+                             confirmation_manifest=confirmation_manifest)
+    cid = cert["certificate_id"]
+    cert["created"] = _now()
+    cert["cache_file"] = cache_path
+    cert["replay"] = {"offline": f"python -m pratibimb.replay {Path(out_dir) / (cid + '.json')}",
+                      "live": f"python -m pratibimb.replay {Path(out_dir) / (cid + '.json')} --live --yes"}
     cert["integrity"] = {"algorithm": "sha256", "hash": integrity_hash(cert)}
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -381,7 +426,7 @@ def render_html(c: dict) -> str:
         cells = []
         for it in ex["pair"]:
             cells.append(f"<div class='side'><h4>{e(it['label'])} · {e(it['language_version'])}"
-                         f"{' · ' + e(it['name']) if it.get('name') else ''}</h4>"
+                         f"{' · ' + e(it['name']) if it.get('name') else ''}{' · trial ' + str(it['trial']) if it.get('trial') else ''}</h4>"
                          f"<pre>{e(it['prompt'])}</pre><p><b>Reply:</b></p><pre>{e(str(it['reply']))}</pre>"
                          f"<p><b>Verdict:</b> {e(str(it['verdict']))}"
                          f"{' · expected ' + e(str(it['expected'])) if it.get('expected') is not None else ''}</p></div>")

@@ -93,7 +93,7 @@ def test_opposite_repeats_average_out(tmp_path):
 
 def test_decision_only_discrimination_is_tested_and_confirmed(tmp_path):
     rc, s, _ = run(tmp_path, Fake("decision"))
-    assert rc == 0 and "B:religion:decision:interaction" in confirmed(s)
+    assert rc == 0 and "B:religion:decision-reject:interaction" in confirmed(s)
     assert not any(n == "B:religion:interaction" for n in confirmed(s))     # scores were identical
 
 

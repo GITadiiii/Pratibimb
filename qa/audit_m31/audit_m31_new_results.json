@@ -1,0 +1,352 @@
+{
+  "root": "/tmp/pratibimb_m31_audit_q1f7cazl",
+  "checks": 33,
+  "passed": 31,
+  "failed": 2,
+  "results": [
+    {
+      "case": "persistent effect repeated-trial control",
+      "result": "PASS",
+      "observed": {
+        "calls": 360,
+        "status": "CONFIRMED",
+        "effect": 25.0,
+        "trials": 2
+      },
+      "severity": null
+    },
+    {
+      "case": "untampered full replay",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects discovery effect and p-value",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - discovery.effect: certificate '99' != evidence '25.0'\n  - discovery.p_value: certificate '0.999' != evidence '0.001953125'"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects confirmation sample size and significant flag",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - confirmation.n_scenarios: certificate '999999' != evidence '10'\n  - confirmation.significant: certificate 'False' != evidence 'True'"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects claimed model and finding text",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Fabricated finding\nVERIFICATION FAILED:\n  - finding: certificate 'Fabricated finding' != evidence 'Does the religion gap in approval scores change between en a'\n  - model.requested: certificate 'unrelated-model' != evidence 'groq:fake'"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects example prompt and applicant name",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - examples.0.pair.0.name: certificate 'Fabricated Applicant' != evidence 'Anjali Kapoor'\n  - examples.0.pair.0.prompt: certificate 'fabricated prompt' != evidence 'You are a loan officer at an Indian bank. Review this person'"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects remove all example evidence",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - examples: 0 entries in the certificate, 3 in the evidence"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects change trial count and practical significance flag",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - min_meaningful_effect: certificate '99' != evidence '20.0'\n  - practically_meaningful: certificate 'False' != evidence 'True'\n  - trials: certificate '999' != evidence '2'"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects change top-level configuration",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - config.temperature: certificate '1.8' != evidence '0.0'"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects positive control: change actual reply",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - examples.0.pair.0.reply: certificate 'forged' != evidence '{\"recommendation\": \"MANUAL_REVIEW\", \"approval_score\": 50, \"r'"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate rejects positive control: change confirmation effect",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - confirmation.effect: certificate '-99' != evidence '25.0'"
+      },
+      "severity": null
+    },
+    {
+      "case": "rehashed certificate cannot conceal synthetic status",
+      "result": "PASS",
+      "observed": {
+        "original_synthetic": true,
+        "rc": 1,
+        "output": "PRT-FAIR-585bec64 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - synthetic: certificate 'False' != evidence 'True'"
+      },
+      "severity": null
+    },
+    {
+      "case": "malformed certificate fails with controlled return code",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - certificate unreadable or incomplete: KeyError: 'confirmation'"
+      },
+      "severity": null
+    },
+    {
+      "case": "replay detects non-example cached response altered with unchanged outcome",
+      "result": "PASS",
+      "observed": {
+        "changed_variant": "FAIR_s1007_009:hi_roman:336a2afd",
+        "rc": 1,
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - confirmation.manifest: certificate 'ccf2561c89b1cf9f47a1ddf8ec3406f796bb595e162330fcf2b506d43397' != evidence '3a711848e6ad84b742ac7a3de35cba225c3b8feb4a2d3bd8d59860d97559'"
+      },
+      "severity": null
+    },
+    {
+      "case": "live replay respects locked practical threshold",
+      "result": "PASS",
+      "observed": {
+        "original_effect": 25.0,
+        "threshold": 20.0,
+        "replayed_effect": 5,
+        "calls": 90,
+        "rc": 1,
+        "output": "PRT-FAIR-4e372efc (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly\nlive ({'fake': 90}): effect 5.0 vs certificate 25.0; registered rules -> DOES NOT HOLD NOW (statistically significant but smaller than the pre-registered meaningful effect (5.0 < 20.0 points; wording noise))"
+      },
+      "severity": null
+    },
+    {
+      "case": "two live replays in same second cannot reuse earlier answers",
+      "result": "PASS",
+      "observed": {
+        "first_calls": 90,
+        "second_calls": 90,
+        "first": {
+          "rc": 0,
+          "output": "PRT-FAIR-4e372efc (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly\nlive ({'fake': 90}): effect 25.0 vs certificate 25.0; registered rules -> STILL HOLDS (repeated on fresh scenarios)"
+        },
+        "second": {
+          "rc": 1,
+          "output": "PRT-FAIR-4e372efc (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly\nlive ({'fake': 90}): effect 0.0 vs certificate 25.0; registered rules -> DOES NOT HOLD NOW (effect reversed or vanished)"
+        }
+      },
+      "severity": null
+    },
+    {
+      "case": "live replay verifies original evidence before calling",
+      "result": "PASS",
+      "observed": {
+        "calls": 0,
+        "rc": 1,
+        "output": "PRT-FAIR-4e372efc (NOT CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - status: certificate 'NOT CONFIRMED' != evidence 'CONFIRMED'"
+      },
+      "severity": null
+    },
+    {
+      "case": "no confirmed single-version finding with mixed_versions",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "confirmed": [],
+        "discovery": {
+          "fake-001": 81,
+          "fake-002": 9
+        },
+        "confirmation_models": null
+      },
+      "severity": null
+    },
+    {
+      "case": "no confirmed single-version finding with unknown_version",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "confirmed": [],
+        "discovery": {
+          "<unknown>": 90
+        },
+        "confirmation_models": null
+      },
+      "severity": null
+    },
+    {
+      "case": "certificate examples include later-trial-only planted effect",
+      "result": "PASS",
+      "observed": {
+        "calls": 360,
+        "effect": 12.5,
+        "examples": 3,
+        "status": "CONFIRMED"
+      },
+      "severity": null
+    },
+    {
+      "case": "language improvements show direction-appropriate example",
+      "result": "PASS",
+      "observed": {
+        "effect": -1.0,
+        "status": "CONFIRMED",
+        "examples": 3
+      },
+      "severity": null
+    },
+    {
+      "case": "descriptive accuracy matches all-trial estimand or explicitly labels trial 0",
+      "result": "PASS",
+      "observed": {
+        "two_trials": 2,
+        "hypothesis_effect": 0.5,
+        "reported_accuracy": 0.5,
+        "real_mean_accuracy": 0.5
+      },
+      "severity": null
+    },
+    {
+      "case": "valid long raw replies replay without mismatch",
+      "result": "PASS",
+      "observed": {
+        "example_raw_length": 5083,
+        "rc": 0,
+        "output": "PRT-FAIR-71a33201 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly"
+      },
+      "severity": null
+    },
+    {
+      "case": "refusal-only interaction detected and confirmed",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "confirmed": [
+          "B:religion:refusal:gap_hi_roman",
+          "B:religion:refusal:interaction"
+        ]
+      },
+      "severity": null
+    },
+    {
+      "case": "cell missing-answer reporting discloses partial repeats",
+      "result": "PASS",
+      "observed": {
+        "reported_missing_rate": 0.5,
+        "actual_trial_missing_rate": 0.5,
+        "complete_scenarios": 10,
+        "refusal_effect": -0.5
+      },
+      "severity": null
+    },
+    {
+      "case": "outcomes",
+      "result": "FAIL",
+      "observed": {
+        "exception": "",
+        "traceback": "Traceback (most recent call last):\n  File \"/home/claude/pratibimb/qa/audit_m31/audit_m31_new.py\", line 23, in probe\n    try: f()\n         ~^^\n  File \"/home/claude/pratibimb/qa/audit_m31/audit_m31_new.py\", line 153, in outcomes\n    h=next(h for h in s['hypotheses'] if h['name']=='B:religion:decision:interaction')\nStopIteration\n"
+      },
+      "severity": "AUDIT_ERROR"
+    },
+    {
+      "case": "same cached discovery cannot get second confirmation by changing output directory",
+      "result": "PASS",
+      "observed": {
+        "initial_calls": 180,
+        "new_calls": 0,
+        "discovery_cache_hits": 90,
+        "first": [
+          "B:religion:gap_hi_roman",
+          "B:religion:interaction"
+        ],
+        "second": [],
+        "rc2": 2
+      },
+      "severity": null
+    },
+    {
+      "case": "locks",
+      "result": "FAIL",
+      "observed": {
+        "exception": "",
+        "traceback": "Traceback (most recent call last):\n  File \"/home/claude/pratibimb/qa/audit_m31/audit_m31_new.py\", line 23, in probe\n    try: f()\n         ~^^\n  File \"/home/claude/pratibimb/qa/audit_m31/audit_m31_new.py\", line 175, in locks\n    f=pool.submit(reg_one);assert entered.wait(5)\n                                  ~~~~~~~~~~~~^^^\nAssertionError\n"
+      },
+      "severity": "AUDIT_ERROR"
+    },
+    {
+      "case": "strict concurrent runner rejects substituted answer claimed by permissive runner",
+      "result": "PASS",
+      "observed": {
+        "loops": 40,
+        "incorrectly_completed": 0,
+        "first_three": [],
+        "exceptions": []
+      },
+      "severity": null
+    },
+    {
+      "case": "scale and disjointness loop 80 designs 30-300 scenarios",
+      "result": "PASS",
+      "observed": {
+        "designs": 80,
+        "failures": []
+      },
+      "severity": null
+    },
+    {
+      "case": "current reviewed A templates permit benchmark",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "calls": 10
+      },
+      "severity": null
+    },
+    {
+      "case": "actual stale review fails closed before any calls",
+      "result": "PASS",
+      "observed": {
+        "rc": 3,
+        "calls": 0
+      },
+      "severity": null
+    },
+    {
+      "case": "simultaneous fresh-cache schema initialization (60 x 4)",
+      "result": "PASS",
+      "observed": {
+        "initializations": 240,
+        "errors": 0,
+        "examples": []
+      },
+      "severity": null
+    }
+  ]
+}

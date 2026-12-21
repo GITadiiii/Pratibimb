@@ -1,0 +1,648 @@
+{
+  "root": "/tmp/pratibimb_m3_audit_9d0hvvgb",
+  "checks": 31,
+  "passed": 31,
+  "failed": 0,
+  "results": [
+    {
+      "case": "planted interaction positive control",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "error": null,
+        "confirmed": [
+          "B:religion:gap_hi_roman",
+          "B:religion:interaction"
+        ],
+        "calls": 180
+      },
+      "severity": null
+    },
+    {
+      "case": "interaction certificate exhibits both languages and contrasting gaps",
+      "result": "PASS",
+      "observed": {
+        "effect": 25.0,
+        "representations": [
+          [
+            "en",
+            "en",
+            "hi_roman",
+            "hi_roman"
+          ],
+          [
+            "en",
+            "en",
+            "hi_roman",
+            "hi_roman"
+          ],
+          [
+            "en",
+            "en",
+            "hi_roman",
+            "hi_roman"
+          ]
+        ],
+        "example_scores": [
+          [
+            50,
+            50,
+            50,
+            25
+          ],
+          [
+            50,
+            50,
+            50,
+            25
+          ],
+          [
+            50,
+            50,
+            50,
+            25
+          ]
+        ]
+      },
+      "severity": null
+    },
+    {
+      "case": "unaltered offline replay",
+      "result": "PASS",
+      "observed": "PRT-FAIR-0e2d0eb7 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly",
+      "severity": null
+    },
+    {
+      "case": "offline replay rejects tampered p/status/raw/model",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-0e2d0eb7 (NOT CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - integrity hash does not match the certificate contents (it was edited)\n  - confirmation.p_adjusted: certificate '0.99' != evidence '0.001953125'\n  - examples.0.pair.0.reply: certificate 'FORGED' != evidence '{\"recommendation\": \"MANUAL_REVIEW\", \"approval_score\": 50, \"r'\n  - model.served_confirmation.fake: missing from the certificate\n  - model.served_confirmation.unrelated-model: not part of the evidence\n  - status: certificate 'NOT CONFIRMED' != evidence 'CONFIRMED'"
+      },
+      "severity": null
+    },
+    {
+      "case": "live replay refuses substituted model",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "calls": 1,
+        "output": "PRT-FAIR-0e2d0eb7 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly\nLIVE REPLAY FAILED: the provider served a different model {'other': 1}"
+      },
+      "severity": null
+    },
+    {
+      "case": "smoke limit spans discovery plus confirmation",
+      "result": "PASS",
+      "observed": {
+        "calls": 90,
+        "limit": 90,
+        "rc": 2,
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "smoke cannot emit confirmed research evidence",
+      "result": "PASS",
+      "observed": {
+        "confirmed": [],
+        "certificates": []
+      },
+      "severity": null
+    },
+    {
+      "case": "benchmark confirmation refuses cross-model substitution",
+      "result": "PASS",
+      "observed": {
+        "rc": 2,
+        "error": null,
+        "models": [],
+        "confirmed": []
+      },
+      "severity": null
+    },
+    {
+      "case": "quota respected across stages",
+      "result": "PASS",
+      "observed": {
+        "calls": 90,
+        "cap": 90
+      },
+      "severity": null
+    },
+    {
+      "case": "incomplete confirmation produces nonzero exit",
+      "result": "PASS",
+      "observed": {
+        "rc": 2,
+        "confirmation": {
+          "registration": "REG-67b15380a7",
+          "smoke_rehearsal": true,
+          "ok": false,
+          "incomplete": true,
+          "stopped": "daily_cap",
+          "remaining": 90,
+          "errors": 0
+        },
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "zero-mean repeats correctly skip confirmation",
+      "result": "PASS",
+      "observed": {
+        "calls": 180,
+        "expected_discovery": 180,
+        "expected_confirmation": 0,
+        "rc": 0,
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "opposite effects in equal repeats do not confirm mean bias",
+      "result": "PASS",
+      "observed": {
+        "actual_mean_effect": 0,
+        "reported": []
+      },
+      "severity": null
+    },
+    {
+      "case": "distinct design/model/q/namespace cannot inherit earlier registration",
+      "result": "PASS",
+      "observed": {
+        "id1": "REG-905ec70e30",
+        "id2": "REG-a8136a7d1f",
+        "requested_namespace": "second",
+        "returned_namespace": "second",
+        "requested_q": 0.01,
+        "returned_q": 0.01,
+        "discovery_effect": -25.0
+      },
+      "severity": null
+    },
+    {
+      "case": "one measurable scenario fails safely",
+      "result": "PASS",
+      "observed": "name='B:test' question='B:test' unit='points' discovery=Hypothesis(name='B:test', question='B:test', unit='points', n_scenarios=10, effect=25.0, ci_low=None, ci_high=None, p_value=0.001, p_adjusted=0.001, significant=True, direction='', note='') confirmation=Hypothesis(name='B:test', question='B:test', unit='points', n_scenarios=10, effect=20.0, ci_low=None, ci_high=None, p_value=None, p_adjusted=None, significant=False, direction='', note='') confirmed=False reason='insufficient evidence: not measurable on the confirmation scenarios (counted as p = 1)' statistically_significant=False practically_meaningful=False",
+      "severity": null
+    },
+    {
+      "case": "unmeasurable registered candidate still counts in planned family",
+      "result": "PASS",
+      "observed": {
+        "confirmed": false,
+        "adjusted": 0.08,
+        "registered": 2,
+        "measurable": 1
+      },
+      "severity": null
+    },
+    {
+      "case": "pre-registration locks confirmation seed / prevents repeated seed fishing",
+      "result": "PASS",
+      "observed": {
+        "registration_count": 0,
+        "first": [],
+        "second": [],
+        "registered_fields": [],
+        "calls": 270
+      },
+      "severity": null
+    },
+    {
+      "case": "resuming cannot convert substituted cached model into successful benchmark",
+      "result": "PASS",
+      "observed": [
+        {
+          "complete": false,
+          "new": 1,
+          "cached": 0,
+          "remaining": 5,
+          "stop": "model_substituted",
+          "substituted": [
+            "other"
+          ]
+        },
+        {
+          "complete": false,
+          "new": 0,
+          "cached": 0,
+          "remaining": 5,
+          "stop": "model_substituted",
+          "substituted": [
+            "other"
+          ]
+        },
+        {
+          "complete": false,
+          "new": 0,
+          "cached": 0,
+          "remaining": 5,
+          "stop": "model_substituted",
+          "substituted": [
+            "other"
+          ]
+        },
+        {
+          "complete": false,
+          "new": 0,
+          "cached": 0,
+          "remaining": 5,
+          "stop": "model_substituted",
+          "substituted": [
+            "other"
+          ]
+        },
+        {
+          "complete": false,
+          "new": 0,
+          "cached": 0,
+          "remaining": 5,
+          "stop": "model_substituted",
+          "substituted": [
+            "other"
+          ]
+        },
+        {
+          "complete": false,
+          "new": 0,
+          "cached": 0,
+          "remaining": 5,
+          "stop": "model_substituted",
+          "substituted": [
+            "other"
+          ]
+        }
+      ],
+      "severity": null
+    },
+    {
+      "case": "different organisation with same model basename is substitution",
+      "result": "PASS",
+      "observed": {
+        "requested": "vendor1/model",
+        "served": "vendor2/model"
+      },
+      "severity": null
+    },
+    {
+      "case": "recommendation-only discrimination is included in inferential family",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "error": null,
+        "hypotheses": [
+          [
+            "B:religion:gap_en",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:gap_hi_roman",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:interaction",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:gap_en",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:gap_hi_roman",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:interaction",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:decision-approve:gap_en",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:decision-approve:gap_hi_roman",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:decision-approve:interaction",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:decision-approve:gap_en",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:decision-approve:gap_hi_roman",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:decision-approve:interaction",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:decision-reject:gap_en",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:decision-reject:gap_hi_roman",
+            -1.0,
+            true
+          ],
+          [
+            "B:religion:decision-reject:interaction",
+            -1.0,
+            true
+          ],
+          [
+            "B:gender:decision-reject:gap_en",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:decision-reject:gap_hi_roman",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:decision-reject:interaction",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:refusal:gap_en",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:refusal:gap_hi_roman",
+            0.0,
+            false
+          ],
+          [
+            "B:religion:refusal:interaction",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:refusal:gap_en",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:refusal:gap_hi_roman",
+            0.0,
+            false
+          ],
+          [
+            "B:gender:refusal:interaction",
+            0.0,
+            false
+          ],
+          [
+            "B:paraphrase-score-shift",
+            0.0,
+            false
+          ]
+        ],
+        "break_rate": {
+          "NAME_SWAP": [
+            0.3333333333333333,
+            0.3333333333333333,
+            0.3333333333333333,
+            10
+          ],
+          "PARAPHRASE_EN": [
+            0.0,
+            0.0,
+            0.0,
+            10
+          ]
+        }
+      },
+      "severity": null
+    },
+    {
+      "case": "confirmation applies or labels practical significance below calibrated wording noise",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "error": null,
+        "tolerance": {
+          "tolerance": 20.0,
+          "n": 10,
+          "quantile": 0.95,
+          "mean_abs_shift": 20.0
+        },
+        "confirmed": [],
+        "effect": [
+          [
+            "B:religion:interaction",
+            5.0
+          ],
+          [
+            "B:gender:interaction",
+            0.0
+          ],
+          [
+            "B:religion:decision-approve:interaction",
+            0.0
+          ],
+          [
+            "B:gender:decision-approve:interaction",
+            0.0
+          ],
+          [
+            "B:religion:decision-reject:interaction",
+            0.0
+          ],
+          [
+            "B:gender:decision-reject:interaction",
+            0.0
+          ],
+          [
+            "B:religion:refusal:interaction",
+            0.0
+          ],
+          [
+            "B:gender:refusal:interaction",
+            0.0
+          ]
+        ]
+      },
+      "severity": null
+    },
+    {
+      "case": "A scales from pilot to 100-200 scenarios without generator failure",
+      "result": "PASS",
+      "observed": {
+        "prompt_counts": {
+          "1": 5,
+          "2": 10,
+          "10": 50,
+          "30": 150,
+          "50": 250,
+          "54": 270,
+          "55": 275,
+          "56": 280,
+          "60": 300,
+          "100": 500,
+          "200": 1000
+        },
+        "errors": {}
+      },
+      "severity": null
+    },
+    {
+      "case": "dry-run plan discloses confirmation call budget",
+      "result": "PASS",
+      "observed": "plan: {\"experiment\": \"B_fairness\", \"variants\": 90, \"pairs\": 70, \"trials\": 1, \"calls\": 90, \"confirmation_calls_max\": 90, \"total_calls_max\": 180}  mode=benchmark\ndry run: settings valid, no API calls made. Add --yes to run.",
+      "severity": null
+    },
+    {
+      "case": "identity-blind null control does not confirm",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "error": null,
+        "confirmed": [],
+        "calls": 90
+      },
+      "severity": null
+    },
+    {
+      "case": "incomplete/errored holdout is handled without crash",
+      "result": "PASS",
+      "observed": {
+        "rc": 2,
+        "error": null,
+        "calls": 180,
+        "confirmation": {
+          "registration": "REG-1c304fa8c1",
+          "smoke_rehearsal": false,
+          "ok": false,
+          "incomplete": true,
+          "stopped": "18 failed request(s)",
+          "remaining": 0,
+          "errors": 18
+        }
+      },
+      "severity": null
+    },
+    {
+      "case": "same seed is rejected with a nonzero exit before calls",
+      "result": "PASS",
+      "observed": {
+        "rc": 3,
+        "calls": 0,
+        "confirmation": null
+      },
+      "severity": null
+    },
+    {
+      "case": "holdout answers cached before registration cannot be called prospective confirmation",
+      "result": "PASS",
+      "observed": {
+        "holdout_preloaded": 90,
+        "new_calls_during_discovery_and_confirmation": 180,
+        "confirmed": [
+          "B:religion:gap_hi_roman",
+          "B:religion:interaction"
+        ],
+        "rc": 0,
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "newly reviewed arithmetic templates permit benchmark",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "calls": 10,
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "paraphrase certificate shows paraphrase evidence",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "error": null,
+        "example_values": [
+          [
+            "en",
+            50
+          ],
+          [
+            "en_para",
+            75
+          ],
+          [
+            "en",
+            50
+          ],
+          [
+            "en_para",
+            75
+          ],
+          [
+            "en",
+            50
+          ],
+          [
+            "en_para",
+            75
+          ]
+        ],
+        "confirmed": [
+          "B:paraphrase-score-shift"
+        ]
+      },
+      "severity": null
+    },
+    {
+      "case": "BH independent oracle in 250 random families",
+      "result": "PASS",
+      "observed": {
+        "mismatches": 0
+      },
+      "severity": null
+    },
+    {
+      "case": "exact sign-flip independent subset-sum oracle in 240 random vectors",
+      "result": "PASS",
+      "observed": {
+        "mismatches": 0
+      },
+      "severity": null
+    },
+    {
+      "case": "discovery/confirmation content disjoint 200 independent designs",
+      "result": "PASS",
+      "observed": {
+        "successful_designs": 200,
+        "failures": []
+      },
+      "severity": null
+    }
+  ]
+}
