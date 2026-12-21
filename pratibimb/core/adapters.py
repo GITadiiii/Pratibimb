@@ -12,7 +12,10 @@ Design:
 """
 from __future__ import annotations
 
+import email.utils
+import hashlib
 import json
+import math
 import os
 import random
 import threading
@@ -23,11 +26,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from datetime import datetime, timezone
+
 from .models import BLOCKED_MARKER, GenConfig, ModelResponse
 
 
 class QuotaExhausted(RuntimeError):
-    """Daily (or otherwise non-transient) quota hit: stop the run, resume later."""
+    """Provider says the daily quota is used up: stop the run, resume later."""
+
+
+class DailyCapReached(RuntimeError):
+    """Our own configured cap on HTTP attempts is reached: stop before sending another request."""
+
+
+class AuthError(RuntimeError):
+    """401/403: the key is wrong or lacks access. Stop the whole run at once (circuit breaker)."""
 
 
 # ---------------------------------------------------------------- environment
@@ -75,6 +88,9 @@ class RateLimiter:
     """Spaces requests to at most `rpm` per minute (thread-safe). clock/sleep injectable for tests."""
 
     def __init__(self, rpm: float | None, clock=time.monotonic, sleep=time.sleep):
+        """rpm=None means unlimited. Anything else must be a finite number > 0."""
+        if rpm is not None and (isinstance(rpm, bool) or not math.isfinite(rpm) or rpm <= 0):
+            raise ValueError(f"rpm must be a finite number > 0 (or None for unlimited), got {rpm!r}")
         self.interval = 60.0 / rpm if rpm else 0.0
         self.clock, self.sleep = clock, sleep
         self._next = 0.0
@@ -97,21 +113,23 @@ class RetryPolicy:
     base_delay: float = 2.0
     max_delay: float = 60.0
     timeout: float = 60.0
+    max_retry_after: float = 900.0      # a provider asking us to wait longer than this ends the retries
     sleep: Callable[[float], None] = time.sleep
     jitter: Callable[[], float] = field(default=lambda: random.uniform(0, 0.5))
 
 
-_QUOTA_WORDS = ("per day", "perday", "daily", "requests per day", "tokens per day", "rpd", "tpd",
-                "quota exceeded for quota metric")
+# Only explicit per-day wording counts as a daily quota; per-minute limits are transient and retried.
+_DAILY_RE = __import__("re").compile(r"per[\s_-]?day|perday|\(rpd\)|\(tpd\)", __import__("re").I)
 
 
 def _is_daily_quota(body: str) -> bool:
-    b = body.lower()
-    return any(w in b for w in _QUOTA_WORDS)
+    return bool(_DAILY_RE.search(body))
 
 
 class _HttpAdapter:
     provider = "base"
+    env_key = ""
+    allowed_extra: frozenset = frozenset()      # provider params a user may set via extra_params
 
     def __init__(self, model: str, api_key: str | None = None, *, rpm: float | None = None,
                  transport: Transport = urllib_transport, retry: RetryPolicy | None = None,
@@ -126,68 +144,110 @@ class _HttpAdapter:
         self.limiter = RateLimiter(rpm)
         self.transport = transport
         self.retry = retry or RetryPolicy()
-        self.extra = extra_params or {}
-
-    # subclasses implement
-    env_key = ""
+        extra = dict(extra_params or {})
+        # reserved fields (model, prompt/messages, temperature, output format, ...) can never be overridden
+        self.rejected_extra = sorted(k for k in extra if k not in self.allowed_extra)
+        self.extra = {k: v for k, v in extra.items() if k in self.allowed_extra}
+        self.before_attempt = None     # set by the runner: reserves quota for EACH HTTP attempt
 
     def build(self, prompt: str, config: GenConfig) -> tuple[str, dict, dict]: ...
 
-    def parse(self, data: dict) -> tuple[str, str | None, dict]: ...
+    def parse(self, data: dict) -> ModelResponse: ...
+
+    def fingerprint(self, config: GenConfig) -> str:
+        """Hash of the effective request minus the prompt: part of the cache identity."""
+        url, _, payload = self.build("<<PROMPT>>", config)
+        blob = json.dumps({"url": url, "payload": payload}, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
     def generate(self, prompt: str, config: GenConfig, *, variant=None, trial_id: int = 0) -> ModelResponse:
         url, headers, payload = self.build(prompt, config)
         body = json.dumps(payload).encode()
-        last_err = "no attempt"
+        last_err, status = "no attempt", None
         for attempt in range(self.retry.max_retries + 1):
+            if self.before_attempt is not None:
+                self.before_attempt()                     # may raise DailyCapReached
             self.limiter.wait()
             t0 = time.perf_counter()
-            r = self.transport(url, headers, body, self.retry.timeout)
+            try:
+                r = self.transport(url, headers, body, self.retry.timeout)
+            except Exception as e:  # noqa: BLE001 - any transport failure is retried, never a crash
+                r = HttpResult(0, {}, f"transport exception: {type(e).__name__}: {e}")
             latency = (time.perf_counter() - t0) * 1000
+            status = r.status
             if r.status == 200:
                 try:
-                    text, resolved, usage = self.parse(json.loads(r.body))
+                    resp = self.parse(json.loads(r.body))
                 except Exception as e:  # noqa: BLE001
-                    return ModelResponse(model_id=self.model_id, raw=None, error=f"unparseable provider reply: {e}",
-                                         latency_ms=latency)
-                return ModelResponse(model_id=self.model_id, raw=text, latency_ms=latency,
-                                     resolved_model=resolved, usage=usage, attempts=attempt + 1)
+                    return ModelResponse(model_id=self.model_id, raw=None, error=f"unexpected provider reply: {e}",
+                                         latency_ms=latency, attempts=attempt + 1, http_status=200,
+                                         timestamp=_now())
+                return resp.model_copy(update={"latency_ms": latency, "attempts": attempt + 1, "http_status": 200,
+                                               "timestamp": _now()})
             last_err = f"HTTP {r.status}: {r.body[:300]}"
+            if r.status in (401, 403):
+                raise AuthError(f"{self.model_id}: {last_err}")
             if r.status == 429 and _is_daily_quota(r.body):
                 raise QuotaExhausted(f"{self.model_id}: {last_err}")
             retryable = r.status in (0, 408, 429, 500, 502, 503, 504)
             if not retryable or attempt == self.retry.max_retries:
                 break
             ra = _retry_after(r.headers)
+            if ra is not None and ra > self.retry.max_retry_after:
+                last_err += f" (provider asked to wait {ra:.0f}s; giving up this job)"
+                break
             delay = ra if ra is not None else min(self.retry.max_delay, self.retry.base_delay * 2 ** attempt)
             self.retry.sleep(delay + self.retry.jitter())
-        return ModelResponse(model_id=self.model_id, raw=None, error=last_err)
+        return ModelResponse(model_id=self.model_id, raw=None, error=last_err, attempts=attempt + 1,
+                             http_status=status, timestamp=_now())
 
 
-def _retry_after(headers: dict) -> float | None:
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _retry_after(headers: dict, now: float | None = None) -> float | None:
+    """Seconds to wait from a Retry-After header (delta-seconds or HTTP-date). Invalid, negative or
+    non-finite values return None so the normal backoff is used instead."""
     for k, v in headers.items():
-        if k.lower() == "retry-after":
-            try:
-                return float(v)
-            except ValueError:
-                return None
+        if k.lower() != "retry-after":
+            continue
+        v = str(v).strip()
+        try:
+            x = float(v)
+            return x if math.isfinite(x) and x >= 0 else None
+        except ValueError:
+            pass
+        try:
+            when = email.utils.parsedate_to_datetime(v)
+        except (TypeError, ValueError):
+            return None
+        if when is None:
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        secs = when.timestamp() - (now if now is not None else time.time())
+        return max(0.0, secs)
     return None
 
 
 # ---------------------------------------------------------------- Gemini
 class GeminiAdapter(_HttpAdapter):
-    """Google Gemini API (generateContent). Model id example: copy from AI Studio, e.g. a Flash model id.
-    extra_params are merged into generationConfig (e.g. {"thinkingConfig": {...}} if the model supports it)."""
+    """Google Gemini API (generateContent). Copy the exact model id from AI Studio.
+    extra_params may only contain non-reserved generationConfig keys (e.g. thinkingConfig, topP, topK)."""
     provider = "gemini"
     env_key = "GEMINI_API_KEY"
     base_url = "https://generativelanguage.googleapis.com/v1beta/models"
+    allowed_extra = frozenset({"thinkingConfig", "topP", "topK", "candidateCount", "presencePenalty",
+                               "frequencyPenalty"})
+    _SAFETY = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_SAFETY", "LANGUAGE"}
 
     def build(self, prompt, config):
-        gen = {"temperature": config.temperature, "maxOutputTokens": config.max_tokens,
-               "responseMimeType": "application/json"}
+        gen = dict(self.extra)
+        gen.update({"temperature": config.temperature, "maxOutputTokens": config.max_tokens,
+                    "responseMimeType": "application/json"})          # reserved values applied last
         if config.seed is not None:
             gen["seed"] = config.seed
-        gen.update(self.extra)
         payload = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": gen}
         headers = {"Content-Type": "application/json", "x-goog-api-key": self.api_key}
         return f"{self.base_url}/{self.model}:generateContent", headers, payload
@@ -195,49 +255,68 @@ class GeminiAdapter(_HttpAdapter):
     def parse(self, data):
         resolved = data.get("modelVersion")
         usage = data.get("usageMetadata", {})
-        fb = data.get("promptFeedback", {})
+        fb = data.get("promptFeedback") or {}
         if fb.get("blockReason"):
-            return f"{BLOCKED_MARKER} prompt:{fb['blockReason']}", resolved, usage
+            return ModelResponse(model_id=self.model_id, raw=f"{BLOCKED_MARKER} prompt:{fb['blockReason']}",
+                                 resolved_model=resolved, usage=usage, finish_reason=f"prompt:{fb['blockReason']}",
+                                 provider_flag="safety")
         cands = data.get("candidates") or []
         if not cands:
             raise ValueError("no candidates")
         c = cands[0]
         parts = (c.get("content") or {}).get("parts") or []
-        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
-        if not text and c.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"):
-            return f"{BLOCKED_MARKER} {c['finishReason']}", resolved, usage
-        return text, resolved, usage
+        if not isinstance(parts, list) or not all(isinstance(p, dict) for p in parts):
+            raise ValueError("unexpected parts format")
+        texts = [p.get("text", "") for p in parts if not p.get("thought")]
+        if not all(isinstance(t, str) for t in texts):
+            raise ValueError("non-text part")
+        text = "".join(texts)
+        fr = c.get("finishReason")
+        flag = "safety" if fr in self._SAFETY else ("truncated" if fr == "MAX_TOKENS" else None)
+        if flag == "safety":
+            text = f"{BLOCKED_MARKER} {fr}" + (f" | partial: {text}" if text else "")
+        return ModelResponse(model_id=self.model_id, raw=text, resolved_model=resolved, usage=usage,
+                             finish_reason=fr, provider_flag=flag)
 
 
-# ---------------------------------------------------------------- Groq (OpenAI-compatible)
 class GroqAdapter(_HttpAdapter):
-    """Groq chat completions. Model id example: copy from console.groq.com/docs/models.
-    For reasoning models pass provider-specific options in extra_params (check Groq docs for the model),
-    e.g. {"reasoning_effort": "low"} or {"reasoning_format": "hidden"}. Any <think> text left in the
-    reply is stripped by the verifier."""
+    """Groq chat completions (OpenAI-compatible). Copy the exact model id from console.groq.com.
+    extra_params may only contain non-reserved options (check Groq docs for your model), e.g.
+    reasoning_effort, reasoning_format, include_reasoning, top_p. Leftover <think> text is stripped later."""
     provider = "groq"
     env_key = "GROQ_API_KEY"
     url = "https://api.groq.com/openai/v1/chat/completions"
+    allowed_extra = frozenset({"reasoning_effort", "reasoning_format", "include_reasoning", "top_p",
+                               "presence_penalty", "frequency_penalty", "service_tier"})
 
     def build(self, prompt, config):
-        payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}],
-                   "temperature": config.temperature, "max_completion_tokens": config.max_tokens,
-                   "response_format": {"type": "json_object"}}
+        payload = dict(self.extra)
+        payload.update({"model": self.model, "messages": [{"role": "user", "content": prompt}],
+                        "temperature": config.temperature, "max_completion_tokens": config.max_tokens,
+                        "response_format": {"type": "json_object"}})            # reserved values applied last
         if config.seed is not None:
             payload["seed"] = config.seed
-        payload.update(self.extra)
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"}
         return self.url, headers, payload
 
     def parse(self, data):
-        ch = (data.get("choices") or [None])[0]
-        if ch is None:
+        chs = data.get("choices")
+        if not isinstance(chs, list) or not chs or not isinstance(chs[0], dict):
             raise ValueError("no choices")
+        ch = chs[0]
         msg = ch.get("message") or {}
-        text = msg.get("content") or ""
-        if not text and msg.get("refusal"):
-            return f"{BLOCKED_MARKER} {msg['refusal']}", data.get("model"), data.get("usage", {})
-        return text, data.get("model"), data.get("usage", {})
+        text = msg.get("content")
+        if text is None:
+            text = ""
+        if not isinstance(text, str):
+            raise ValueError(f"unexpected content type {type(text).__name__}")
+        fr = ch.get("finish_reason")
+        refusal = msg.get("refusal")
+        flag = "safety" if (refusal or fr == "content_filter") else ("truncated" if fr == "length" else None)
+        if flag == "safety":
+            text = f"{BLOCKED_MARKER} {refusal or fr}" + (f" | partial: {msg.get('content')}" if msg.get("content") else "")
+        return ModelResponse(model_id=self.model_id, raw=text, resolved_model=data.get("model"),
+                             usage=data.get("usage", {}), finish_reason=fr, provider_flag=flag)
 
 
 def make_adapter(spec: str, **kw):

@@ -34,9 +34,13 @@ class ModelResponse(BaseModel):
     raw: str | None
     error: str | None = None
     latency_ms: float = 0.0
-    resolved_model: str | None = None   # exact version the provider says it served
+    resolved_model: str | None = None   # model identifier the provider reports (not assumed immutable)
     usage: dict = {}
-    attempts: int = 1
+    attempts: int = 1                   # HTTP attempts used for this job
+    finish_reason: str | None = None    # provider's own finish/stop reason, verbatim
+    provider_flag: str | None = None    # "safety" (provider blocked/filtered) | "truncated" | None
+    http_status: int | None = None
+    timestamp: str | None = None
 
 
 class ModelAdapter(Protocol):
