@@ -393,6 +393,68 @@ class GroqAdapter(_HttpAdapter):
                              usage=data.get("usage", {}), finish_reason=fr, provider_flag=flag)
 
 
+class OpenRouterAdapter(GroqAdapter):
+    """OpenRouter chat completions (OpenAI-compatible). Free models end in ':free', e.g. 'some/model:free'.
+    Free tier: about 20 requests/minute and 50/day per account (check openrouter.ai/docs/limits)."""
+    provider = "openrouter"
+    env_key = "OPENROUTER_API_KEY"
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    allowed_extra = frozenset({"top_p", "presence_penalty", "frequency_penalty", "reasoning", "provider"})
+
+    @classmethod
+    def validate_extra(cls, extra: dict) -> list[str]:
+        p = []
+        if "top_p" in extra and not _num_in(extra["top_p"], 0, 1):
+            p.append("top_p must be a number in [0, 1]")
+        for k in ("presence_penalty", "frequency_penalty"):
+            if k in extra and not _num_in(extra[k], -2, 2):
+                p.append(f"{k} must be a number in [-2, 2]")
+        for k in ("reasoning", "provider"):
+            if k in extra and not isinstance(extra[k], dict):
+                p.append(f"{k} must be an object")
+        return p
+
+    def build(self, prompt, config):
+        url, headers, payload = super().build(prompt, config)
+        headers["X-Title"] = "Pratibimb"
+        return url, headers, payload
+
+
+class OllamaAdapter(GroqAdapter):
+    """Local open models through Ollama's OpenAI-compatible endpoint (no key, no quota, fully reproducible).
+    Model id = the Ollama tag you pulled, e.g. 'gemma3:4b' or 'qwen3:8b'. Set OLLAMA_URL to change the host."""
+    provider = "ollama"
+    env_key = ""
+    allowed_extra = frozenset({"top_p", "top_k", "num_ctx", "reasoning_effort"})
+
+    def __init__(self, model: str, api_key: str | None = None, **kw):
+        super().__init__(model, api_key=api_key or "local-ollama", **kw)
+        base = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+        self.url = f"{base}/v1/chat/completions"
+
+    @classmethod
+    def validate_extra(cls, extra: dict) -> list[str]:
+        p = []
+        if "top_p" in extra and not _num_in(extra["top_p"], 0, 1):
+            p.append("top_p must be a number in [0, 1]")
+        for k in ("top_k", "num_ctx"):
+            if k in extra and not (_is_int(extra[k]) and extra[k] >= 1):
+                p.append(f"{k} must be an integer >= 1")
+        if "reasoning_effort" in extra and extra["reasoning_effort"] not in ("none", "low", "medium", "high"):
+            p.append("reasoning_effort must be none/low/medium/high")
+        return p
+
+    def build(self, prompt, config):
+        url, headers, payload = super().build(prompt, config)
+        headers.pop("Authorization", None)
+        return self.url, headers, payload
+
+    def fingerprint(self, config):
+        url, _, payload = self.build("<<PROMPT>>", config)
+        blob = json.dumps({"url": url, "payload": payload, "account": "local"}, sort_keys=True)
+        return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
 def make_adapter(spec: str, **kw):
     """'gemini:<model-id>' or 'groq:<model-id>' or 'mock:<name>'."""
     provider, _, model = spec.partition(":")
@@ -400,6 +462,10 @@ def make_adapter(spec: str, **kw):
         return GeminiAdapter(model, **kw)
     if provider == "groq":
         return GroqAdapter(model, **kw)
+    if provider == "openrouter":
+        return OpenRouterAdapter(model, **kw)
+    if provider == "ollama":
+        return OllamaAdapter(model, **kw)
     if provider == "mock":
         from . import models
         from .reference import PromptOnlyReferenceModel

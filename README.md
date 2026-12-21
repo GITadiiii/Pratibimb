@@ -61,6 +61,12 @@ Mock models need no key: `--model mock:reference`, `mock:correct`, `mock:roman_s
 
 Until templates and name pools are reviewed, real runs are pilots only; add `--require-review` for benchmark runs.
 
+## Free setup: discover locally, confirm on frontier models
+- **Local (unlimited):** install Ollama (ollama.com), `ollama pull <model>`, then
+  `python -m pratibimb.run --model ollama:<tag> --experiment a --scenarios 30 --mode smoke --yes`
+- **OpenRouter free models (about 50 requests/day):** put `OPENROUTER_API_KEY` in `.env`, use `--model openrouter:<id>:free`
+- **Gemini free tier (20 requests/day per model):** use for small confirmation runs only
+
 ## Next: Steps 9–12
 Gemini and Groq adapters (pinned model IDs; reasoning disabled or stripped; JSON mode), an async rate-limited
 resumable runner, BH correction + held-out confirmation, Break Certificates, then the first real run.

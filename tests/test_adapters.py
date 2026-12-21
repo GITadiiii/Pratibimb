@@ -227,3 +227,29 @@ def test_run_progress_callback(exp):
     seen = []
     run_with_report(exp, gem(FakeAPI("gemini")), progress=lambda d, t, v, r, resp: seen.append((d, t)))
     assert seen[-1] == (len(exp.variants), len(exp.variants))
+
+
+def test_openrouter_and_ollama_adapters(exp):
+    from pratibimb.core.adapters import OllamaAdapter, OpenRouterAdapter
+    api = FakeAPI("groq")
+    o = OpenRouterAdapter("vendor/model:free", api_key="k", transport=api, retry=NOSLEEP)
+    res, rep = run_with_report(exp, o)
+    assert rep.complete and all(v.correct for v in res.values())
+    url, headers, payload = api.seen[0]
+    assert url == "https://openrouter.ai/api/v1/chat/completions" and headers["Authorization"] == "Bearer k"
+    api2 = FakeAPI("groq")
+    lo = OllamaAdapter("gemma3:4b", transport=api2, retry=NOSLEEP)
+    res2, rep2 = run_with_report(exp, lo)
+    assert rep2.complete and all(v.correct for v in res2.values())
+    url2, headers2, payload2 = api2.seen[0]
+    assert url2.endswith("/v1/chat/completions") and "Authorization" not in headers2
+    assert payload2["model"] == "gemma3:4b"
+
+
+def test_openrouter_free_daily_limit_stops(exp):
+    from pratibimb.core.adapters import OpenRouterAdapter
+    api = FakeAPI("groq", daily_quota_after=0)
+    api_msg = HttpResult(429, {}, '{"error": {"message": "Rate limit exceeded: free-models-per-day."}}')
+    o = OpenRouterAdapter("m:free", api_key="k", transport=lambda *a: api_msg, retry=NOSLEEP)
+    _, rep = run_with_report(exp, o)
+    assert rep.stopped_reason == "quota"

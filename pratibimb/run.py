@@ -21,7 +21,8 @@ import sys
 
 import math
 
-from .core.adapters import GeminiAdapter, GroqAdapter, RetryPolicy, load_env, make_adapter
+from .core.adapters import (GeminiAdapter, GroqAdapter, OllamaAdapter, OpenRouterAdapter, RetryPolicy, load_env,
+                            make_adapter)
 from .core.analysis import (accuracy_by_rep, break_rate_by_op, coverage, fairness_interaction, pair_results,
                             repeat_metrics, to_strict_json, transitions_by_op)
 from .core.models import GenConfig
@@ -30,7 +31,8 @@ from .core.runner import ResponseCache, plan, run_with_report
 from .core.scenarios import Track, generate_arith, generate_lending
 
 
-PROVIDERS = {"gemini": GeminiAdapter, "groq": GroqAdapter}
+PROVIDERS = {"gemini": GeminiAdapter, "groq": GroqAdapter, "openrouter": OpenRouterAdapter,
+             "ollama": OllamaAdapter}
 
 
 def review_digest() -> str:
@@ -46,7 +48,8 @@ def validate_args(ap, a) -> dict | None:
     """Reject bad settings with a non-zero exit, in dry runs too. Returns the parsed --extra dict."""
     provider, _, mid = a.model.partition(":")
     if provider not in (*PROVIDERS, "mock") or not mid:
-        ap.error(f"--model must be gemini:<id>, groq:<id> or mock:<name>, got {a.model!r}")
+        ap.error(f"--model must be gemini:<id>, groq:<id>, openrouter:<id>, ollama:<tag> or mock:<name>, "
+                 f"got {a.model!r}")
     if provider == "mock":
         try:
             make_adapter(a.model)
@@ -159,7 +162,8 @@ def render_text(s: dict) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", required=True, help="gemini:<id> | groq:<id> | mock:<name>")
+    ap.add_argument("--model", required=True,
+                    help="gemini:<id> | groq:<id> | openrouter:<id> | ollama:<tag> | mock:<name>")
     ap.add_argument("--experiment", choices=["a", "b"], required=True)
     ap.add_argument("--scenarios", type=int, default=30)
     ap.add_argument("--seed", type=int, default=7)
