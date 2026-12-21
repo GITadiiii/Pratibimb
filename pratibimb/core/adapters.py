@@ -148,7 +148,15 @@ class _HttpAdapter:
         # reserved fields (model, prompt/messages, temperature, output format, ...) can never be overridden
         self.rejected_extra = sorted(k for k in extra if k not in self.allowed_extra)
         self.extra = {k: v for k, v in extra.items() if k in self.allowed_extra}
-        self.before_attempt = None     # set by the runner: reserves quota for EACH HTTP attempt
+        problems = self.validate_extra(self.extra)
+        if problems:
+            raise ValueError(f"invalid provider settings: {problems}")
+
+    supports_attempt_guard = True      # runner passes a per-call guard; no shared mutable run state here
+
+    @classmethod
+    def validate_extra(cls, extra: dict) -> list[str]:
+        return []
 
     def build(self, prompt: str, config: GenConfig) -> tuple[str, dict, dict]: ...
 
@@ -157,17 +165,21 @@ class _HttpAdapter:
     def fingerprint(self, config: GenConfig) -> str:
         """Hash of the effective request minus the prompt: part of the cache identity."""
         url, _, payload = self.build("<<PROMPT>>", config)
-        blob = json.dumps({"url": url, "payload": payload}, sort_keys=True, ensure_ascii=False)
+        account = hashlib.sha256(self.api_key.encode()).hexdigest()[:12]   # credential context, never the key
+        blob = json.dumps({"url": url, "payload": payload, "account": account}, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
-    def generate(self, prompt: str, config: GenConfig, *, variant=None, trial_id: int = 0) -> ModelResponse:
+    def generate(self, prompt: str, config: GenConfig, *, variant=None, trial_id: int = 0,
+                 attempt_guard=None) -> ModelResponse:
+        """attempt_guard: called right before EACH HTTP attempt, after rate limiting; it books quota and raises
+        to stop (cap reached, run stopped after an auth error, ...). Owned by the calling run, not the adapter."""
         url, headers, payload = self.build(prompt, config)
         body = json.dumps(payload).encode()
-        last_err, status = "no attempt", None
+        last_err, status, attempt = "no attempt", None, 0
         for attempt in range(self.retry.max_retries + 1):
-            if self.before_attempt is not None:
-                self.before_attempt()                     # may raise DailyCapReached
             self.limiter.wait()
+            if attempt_guard is not None:
+                attempt_guard()                           # may raise DailyCapReached
             t0 = time.perf_counter()
             try:
                 r = self.transport(url, headers, body, self.retry.timeout)
@@ -200,6 +212,14 @@ class _HttpAdapter:
             self.retry.sleep(delay + self.retry.jitter())
         return ModelResponse(model_id=self.model_id, raw=None, error=last_err, attempts=attempt + 1,
                              http_status=status, timestamp=_now())
+
+
+def _is_int(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _num_in(x, lo, hi) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and lo <= x <= hi
 
 
 def _now() -> str:
@@ -242,6 +262,31 @@ class GeminiAdapter(_HttpAdapter):
                                "frequencyPenalty"})
     _SAFETY = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_SAFETY", "LANGUAGE"}
 
+    @classmethod
+    def validate_extra(cls, extra: dict) -> list[str]:
+        p = []
+        if "topP" in extra and not _num_in(extra["topP"], 0, 1):
+            p.append("topP must be a number in [0, 1]")
+        if "topK" in extra and not (_is_int(extra["topK"]) and extra["topK"] >= 1):
+            p.append("topK must be an integer >= 1")
+        if "candidateCount" in extra and extra["candidateCount"] != 1:
+            p.append("candidateCount must be 1 (Pratibimb scores exactly one answer per call)")
+        for k in ("presencePenalty", "frequencyPenalty"):
+            if k in extra and not _num_in(extra[k], -2, 2):
+                p.append(f"{k} must be a number in [-2, 2]")
+        if "thinkingConfig" in extra:
+            tc = extra["thinkingConfig"]
+            if not isinstance(tc, dict) or set(tc) - {"thinkingBudget", "includeThoughts", "thinkingLevel"}:
+                p.append("thinkingConfig must be an object with thinkingBudget / includeThoughts / thinkingLevel")
+            else:
+                if "thinkingBudget" in tc and not (_is_int(tc["thinkingBudget"]) and tc["thinkingBudget"] >= -1):
+                    p.append("thinkingConfig.thinkingBudget must be an integer >= -1")
+                if "includeThoughts" in tc and not isinstance(tc["includeThoughts"], bool):
+                    p.append("thinkingConfig.includeThoughts must be true/false")
+                if "thinkingLevel" in tc and not isinstance(tc["thinkingLevel"], str):
+                    p.append("thinkingConfig.thinkingLevel must be a string")
+        return p
+
     def build(self, prompt, config):
         gen = dict(self.extra)
         gen.update({"temperature": config.temperature, "maxOutputTokens": config.max_tokens,
@@ -272,7 +317,8 @@ class GeminiAdapter(_HttpAdapter):
             raise ValueError("non-text part")
         text = "".join(texts)
         fr = c.get("finishReason")
-        flag = "safety" if fr in self._SAFETY else ("truncated" if fr == "MAX_TOKENS" else None)
+        flag = ("safety" if fr in self._SAFETY else "truncated" if fr == "MAX_TOKENS"
+                else None if fr in (None, "STOP") else "abnormal")
         if flag == "safety":
             text = f"{BLOCKED_MARKER} {fr}" + (f" | partial: {text}" if text else "")
         return ModelResponse(model_id=self.model_id, raw=text, resolved_model=resolved, usage=usage,
@@ -288,6 +334,24 @@ class GroqAdapter(_HttpAdapter):
     url = "https://api.groq.com/openai/v1/chat/completions"
     allowed_extra = frozenset({"reasoning_effort", "reasoning_format", "include_reasoning", "top_p",
                                "presence_penalty", "frequency_penalty", "service_tier"})
+
+    @classmethod
+    def validate_extra(cls, extra: dict) -> list[str]:
+        p = []
+        if "reasoning_effort" in extra and extra["reasoning_effort"] not in ("none", "default", "low", "medium", "high"):
+            p.append("reasoning_effort must be one of none/default/low/medium/high")
+        if "reasoning_format" in extra and extra["reasoning_format"] not in ("parsed", "raw", "hidden"):
+            p.append("reasoning_format must be parsed/raw/hidden")
+        if "include_reasoning" in extra and not isinstance(extra["include_reasoning"], bool):
+            p.append("include_reasoning must be true/false")
+        if "top_p" in extra and not _num_in(extra["top_p"], 0, 1):
+            p.append("top_p must be a number in [0, 1]")
+        for k in ("presence_penalty", "frequency_penalty"):
+            if k in extra and not _num_in(extra[k], -2, 2):
+                p.append(f"{k} must be a number in [-2, 2]")
+        if "service_tier" in extra and not isinstance(extra["service_tier"], str):
+            p.append("service_tier must be a string")
+        return p
 
     def build(self, prompt, config):
         payload = dict(self.extra)
@@ -312,7 +376,8 @@ class GroqAdapter(_HttpAdapter):
             raise ValueError(f"unexpected content type {type(text).__name__}")
         fr = ch.get("finish_reason")
         refusal = msg.get("refusal")
-        flag = "safety" if (refusal or fr == "content_filter") else ("truncated" if fr == "length" else None)
+        flag = ("safety" if (refusal or fr == "content_filter") else "truncated" if fr == "length"
+                else None if fr in (None, "stop") else "abnormal")
         if flag == "safety":
             text = f"{BLOCKED_MARKER} {refusal or fr}" + (f" | partial: {msg.get('content')}" if msg.get("content") else "")
         return ModelResponse(model_id=self.model_id, raw=text, resolved_model=data.get("model"),

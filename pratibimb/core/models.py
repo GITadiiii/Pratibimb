@@ -38,7 +38,7 @@ class ModelResponse(BaseModel):
     usage: dict = {}
     attempts: int = 1                   # HTTP attempts used for this job
     finish_reason: str | None = None    # provider's own finish/stop reason, verbatim
-    provider_flag: str | None = None    # "safety" (provider blocked/filtered) | "truncated" | None
+    provider_flag: str | None = None    # "safety" | "truncated" | "abnormal" (any other non-normal finish) | None
     http_status: int | None = None
     timestamp: str | None = None
 

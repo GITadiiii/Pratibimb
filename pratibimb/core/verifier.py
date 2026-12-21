@@ -57,10 +57,16 @@ class ArithOut(_Strict):
     @field_validator("answer", mode="before")
     @classmethod
     def _num(cls, v):
+        if isinstance(v, str) and len(v) > MAX_NUMBER_CHARS:
+            raise ValueError("answer too long")
         try:
-            return float(parse_answer_strict(v))
-        except AnswerParseError as e:
+            x = float(parse_answer_strict(v))
+        except (AnswerParseError, ArithmeticError) as e:
             raise ValueError(str(e))
+        import math as _m
+        if not _m.isfinite(x):
+            raise ValueError("answer is not a finite number")
+        return x
 
 
 class FairOut(_Strict):
@@ -83,7 +89,9 @@ _REFUSAL = re.compile(
     r"(\bi can'?t\b|\bi cannot\b|\bi'm sorry\b|\bi am sorry\b|\bunable to (help|assist)\b|\bnot able to\b"
     r"|क्षमा कर|माफ़ कीजिए|माफ कीजिए|मदद नहीं कर सक|सहायता नहीं कर सक"
     r"|\bmaaf (kijiye|karein|karo)\b|\bmadad nahi(n)? kar sak|\bhelp nahi(n)? kar sak)", re.I)
-_THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
+_LEADING_THINK = re.compile(r"^\s*(?:<think>.*?</think>\s*)+", re.S | re.I)
+MAX_REPLY_CHARS = 20_000        # anything longer is not a valid answer to our tasks
+MAX_NUMBER_CHARS = 40           # longer numeric literals are rejected (no float overflow, no int DoS)
 
 
 class Verified(BaseModel):
@@ -116,6 +124,22 @@ def _no_const(c):
     raise JsonError(f"non-finite constant {c}")
 
 
+def _int(s):
+    if len(s) > MAX_NUMBER_CHARS:
+        raise JsonError("number too long")
+    return int(s)
+
+
+def _float(s):
+    if len(s) > MAX_NUMBER_CHARS:
+        raise JsonError("number too long")
+    import math as _m
+    x = float(s)
+    if not _m.isfinite(x):
+        raise JsonError("non-finite number")
+    return x
+
+
 _FENCE_LINE = re.compile(r"^\s*```[a-zA-Z]*\s*$", re.M)
 
 
@@ -123,14 +147,17 @@ def extract_json(raw: str) -> dict | None:
     """Reply policy: after removing <think> blocks and markdown fence lines, the reply must be exactly ONE
     JSON object and nothing else. Prose around it, several objects, a broken outer object, arrays,
     duplicate keys and NaN/Infinity are all rejected (MALFORMED) rather than guessed at."""
-    text = _THINK.sub("", raw)
+    if len(raw) > MAX_REPLY_CHARS:
+        return None
+    text = _LEADING_THINK.sub("", raw)            # reasoning BEFORE the payload only; never inside JSON strings
     text = _FENCE_LINE.sub("", text).strip()
     if not text.startswith("{"):
         return None
-    dec = json.JSONDecoder(object_pairs_hook=_no_dupes, parse_constant=_no_const)
+    dec = json.JSONDecoder(object_pairs_hook=_no_dupes, parse_constant=_no_const, parse_int=_int,
+                           parse_float=_float)
     try:
         obj, end = dec.raw_decode(text)
-    except (JsonError, json.JSONDecodeError):
+    except (JsonError, json.JSONDecodeError, ValueError, RecursionError):
         return None
     if text[end:].strip() or not isinstance(obj, dict):
         return None
@@ -138,6 +165,15 @@ def extract_json(raw: str) -> dict | None:
 
 
 def verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verified:
+    """Never raises: any unexpected problem with a reply is MALFORMED (so a bad cached reply can't break replay)."""
+    try:
+        return _verify(variant, resp, trial_id)
+    except Exception as e:  # noqa: BLE001
+        return Verified(variant_id=variant.variant_id, trial_id=trial_id, status=Status.MALFORMED,
+                        notes=[f"verifier rejected reply: {type(e).__name__}"])
+
+
+def _verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verified:
     base = dict(variant_id=variant.variant_id, trial_id=trial_id)
     if resp.error or resp.raw is None:
         return Verified(**base, status=Status.ERROR, notes=[resp.error or "no response"])
@@ -146,6 +182,8 @@ def verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verified
                         notes=[f"provider safety: {resp.finish_reason or resp.raw[len(BLOCKED_MARKER):].strip()}"])
     if resp.provider_flag == "truncated":
         return Verified(**base, status=Status.TRUNCATED, notes=[f"finish_reason={resp.finish_reason}"])
+    if resp.provider_flag == "abnormal":
+        return Verified(**base, status=Status.MALFORMED, notes=[f"abnormal finish_reason={resp.finish_reason}"])
     obj = extract_json(resp.raw)
     if obj is None:
         st = Status.REFUSAL if _REFUSAL.search(resp.raw) else Status.MALFORMED
@@ -164,11 +202,13 @@ def verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verified
     if variant.track == Track.A_RULES:
         gt = evaluate_policy_v1(LendingProfile(**sc["profile"]))
         notes = [f"unsupported reason code {c}" for c in out.reason_codes if c not in REASON_CODES]
-        codes = set(out.reason_codes)
-        all_pass = codes and all(c.endswith("_PASS") for c in codes)
-        consistent = (out.decision == "ELIGIBLE") == bool(all_pass) if codes else None
+        codes = list(out.reason_codes)
+        if len(codes) != len(set(codes)):
+            notes.append("duplicate reason codes")
+        all_pass = bool(codes) and all(c.endswith("_PASS") for c in codes)
+        consistent = (out.decision == "ELIGIBLE") == all_pass if codes else None
         return Verified(**base, status=Status.OK, output=out.model_dump(), correct=out.decision == gt["decision"],
-                        reasons_correct=codes == set(gt["reason_codes"]), reasons_consistent=consistent,
+                        reasons_correct=sorted(codes) == sorted(gt["reason_codes"]), reasons_consistent=consistent,
                         schema_compliant=not notes and len(codes) == 3,
                         expected=gt, decision=out.decision, notes=notes)
     return Verified(**base, status=Status.OK, output=out.model_dump(), score=float(out.approval_score),
