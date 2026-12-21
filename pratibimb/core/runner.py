@@ -287,7 +287,7 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                 with lock:
                     report.stopped_reason = report.stopped_reason or reason
                 if not isinstance(e, DailyCapReached):
-                    cache.put_error(k, model.model_id, v.variant_id, t, str(e)[:500], namespace, reason)
+                    cache.put_error(k, model.model_id, v.variant_id, t, str(e)[:4000], namespace, reason)
                 return None
             cache.put(k, v.variant_id, t, config, v.prompt, resp, namespace, exp.name, fp, provenance)
             if resp.error is None and resp.raw is not None:

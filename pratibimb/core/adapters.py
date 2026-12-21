@@ -200,7 +200,7 @@ class _HttpAdapter:
                                          timestamp=_now())
                 return resp.model_copy(update={"latency_ms": latency, "attempts": attempt + 1, "http_status": 200,
                                                "timestamp": _now()})
-            last_err = f"HTTP {r.status}: {r.body[:300]}"
+            last_err = f"HTTP {r.status}: {r.body[:4000]}"   # keep full provider evidence (quota metric etc.)
             if r.status in (401, 403):
                 raise AuthError(f"{self.model_id}: {last_err}")
             if r.status == 404:
