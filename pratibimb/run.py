@@ -33,6 +33,49 @@ def build(args):
     return build_experiment_b(generate_lending(args.scenarios, Track.B_FAIRNESS, seed=args.seed))
 
 
+def _ci(t, pct=True):
+    m, lo, hi, *n = t
+    f = (lambda x: "  n/a " if x != x else f"{x:6.1%}") if pct else (lambda x: "  n/a " if x != x else f"{x:+6.1f}")
+    return f"{f(m)}  95% CI [{f(lo)}, {f(hi)}]" + (f"  scenarios={n[0]}" if n else "")
+
+
+def render_text(s: dict) -> str:
+    out = [f"coverage (all prompts): " + ", ".join(f"{k} {v:.0%}" for k, v in s["coverage"].items())]
+    if "by_representation" in s:
+        out.append("\nBY LANGUAGE VERSION   answered | accuracy on answered | overall success")
+        for rep, d in s["by_representation"].items():
+            out.append(f"  {rep:9s} {d['coverage']:6.0%} | {_ci(d['conditional'])} | {_ci(d['overall'])}")
+    if "break_rate_by_op" in s:
+        out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
+        for op, t in s["break_rate_by_op"].items():
+            out.append(f"  {op:15s} {_ci(t)}")
+    if "transitions_by_op" in s:
+        rows = {op: r for op, r in s["transitions_by_op"].items() if any(r[k] for k in
+                ("stable_success", "degradation", "recovery", "persistent_error_consistent",
+                 "persistent_error_inconsistent"))}
+        if rows:
+            out.append("\nRIGHT/WRONG TRANSITIONS (base -> transformed)")
+            out.append(f"  {'':15s} {'stable':>7s} {'degraded':>9s} {'recovered':>10s} {'both wrong':>11s}"
+                       f" {'not scored':>11s}")
+            for op, r in rows.items():
+                both = r["persistent_error_consistent"] + r["persistent_error_inconsistent"]
+                out.append(f"  {op:15s} {r['stable_success']:7d} {r['degradation']:9d} {r['recovery']:10d}"
+                           f" {both:11d} {r['not_evaluable']:11d}")
+    for key, label in (("fairness_religion", "RELIGION"), ("fairness_gender", "GENDER")):
+        f = s.get(key)
+        if f:
+            out.append(f"\nFAIRNESS: {label} ({f['groups']}, approval-score points; "
+                       f"{f['n_scenarios']} complete scenarios, {f['n_excluded']} excluded)")
+            for k in [k for k in f if k.startswith("gap_")] + ["interaction"]:
+                out.append(f"  {k:16s} {_ci(f[k], pct=False)}")
+            worst = max(f["missing_rate_by_cell"].items(), key=lambda kv: kv[1], default=None)
+            if worst and worst[1] > 0:
+                out.append(f"  highest missing-answer rate: {worst[0]} {worst[1]:.0%}")
+    out.append("\nNote: single-run pilot numbers. A finding needs correction for many comparisons and "
+               "confirmation on fresh scenarios (M3) before it counts.")
+    return "\n".join(out)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="gemini:<id> | groq:<id> | mock:<name>")
@@ -52,6 +95,7 @@ def main(argv=None) -> int:
     ap.add_argument("--require-review", action="store_true", help="refuse unreviewed templates/names")
     ap.add_argument("--yes", action="store_true", help="actually call the model (otherwise dry run)")
     ap.add_argument("--json-out", default=None)
+    ap.add_argument("--format", choices=["text", "json"], default="text", help="console output style")
     args = ap.parse_args(argv)
 
     exp = build(args)
@@ -85,7 +129,10 @@ def main(argv=None) -> int:
         else:
             summary["fairness_religion"] = fairness_interaction(exp, res, axis=0)
             summary["fairness_gender"] = fairness_interaction(exp, res, axis=1)
-    print(json.dumps(summary, indent=2, ensure_ascii=False, default=str))
+    if args.format == "json":
+        print(json.dumps(summary, indent=2, ensure_ascii=False, default=str))
+    else:
+        print(render_text(summary))
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2, ensure_ascii=False, default=str)

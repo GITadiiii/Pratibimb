@@ -209,4 +209,7 @@ def test_cli_mock_run(tmp_path, capsys):
     from pratibimb.run import main
     code = main(["--model", "mock:reference", "--experiment", "a", "--scenarios", "6",
                  "--cache", str(tmp_path / "c.sqlite")])
-    assert code == 0 and "by_representation" in capsys.readouterr().out
+    assert code == 0 and "BY LANGUAGE VERSION" in capsys.readouterr().out
+    main(["--model", "mock:reference", "--experiment", "a", "--scenarios", "6", "--format", "json",
+          "--cache", str(tmp_path / "c.sqlite")])
+    assert '"by_representation"' in capsys.readouterr().out

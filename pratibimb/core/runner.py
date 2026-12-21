@@ -159,10 +159,17 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
         cache.put(k, v.variant_id, t, config, v.prompt, resp, namespace, exp.name)
         return v, t, resp
 
-    with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        futures = [pool.submit(work, v, t, k) for v, t, k in todo]
-        for f in as_completed(futures):
-            out = f.result()
+    def outputs():
+        if concurrency == 1:                     # direct path: no thread-pool overhead
+            for job in todo:
+                yield work(*job)
+            return
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+            futures = [pool.submit(work, *job) for job in todo]
+            for f in as_completed(futures):
+                yield f.result()
+
+    for out in outputs():
             if out is None:
                 continue
             v, t, resp = out
