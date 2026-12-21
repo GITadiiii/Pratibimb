@@ -263,3 +263,16 @@ def test_openrouter_routers_rejected(mid):
     from pratibimb.run import main
     with pytest.raises(SystemExit):
         main(["--model", f"openrouter:{mid}", "--experiment", "a"])
+
+
+def test_user_agent_sent_by_all_adapters():
+    from pratibimb.core.adapters import USER_AGENT, OllamaAdapter, OpenRouterAdapter
+    for cls in (GeminiAdapter, GroqAdapter, OpenRouterAdapter, OllamaAdapter):
+        seen = {}
+
+        def t(url, headers, body, timeout, seen=seen):
+            seen.update(headers)
+            return HttpResult(500, {}, "x")
+        cls("m:free" if cls is OpenRouterAdapter else "m", api_key="k", transport=t,
+            retry=RetryPolicy(max_retries=0, sleep=lambda s: None)).generate("p", GenConfig())
+        assert seen["User-Agent"] == USER_AGENT

@@ -76,6 +76,9 @@ class HttpResult:
 Transport = Callable[[str, dict, bytes, float], HttpResult]
 
 
+USER_AGENT = "Pratibimb/0.3 (+https://github.com/GITadiiii/Pratibimb)"
+
+
 def urllib_transport(url: str, headers: dict, body: bytes, timeout: float) -> HttpResult:
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
@@ -179,6 +182,8 @@ class _HttpAdapter:
         """attempt_guard: called right before EACH HTTP attempt, after rate limiting; it books quota and raises
         to stop (cap reached, run stopped after an auth error, ...). Owned by the calling run, not the adapter."""
         url, headers, payload = self.build(prompt, config)
+        # identify ourselves: some provider firewalls (Cloudflare error 1010) block the default Python client
+        headers = {**headers, "User-Agent": USER_AGENT}
         body = json.dumps(payload).encode()
         last_err, status, attempt = "no attempt", None, 0
         for attempt in range(self.retry.max_retries + 1):

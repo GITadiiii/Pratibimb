@@ -35,6 +35,16 @@ PROVIDERS = {"gemini": GeminiAdapter, "groq": GroqAdapter, "openrouter": OpenRou
              "ollama": OllamaAdapter}
 
 
+def _last_error_mentions(cache_path: str, model_id: str, text: str) -> bool:
+    import sqlite3
+    try:
+        row = sqlite3.connect(cache_path).execute(
+            "SELECT error FROM errors WHERE model_id=? ORDER BY rowid DESC LIMIT 1", (model_id,)).fetchone()
+        return bool(row and text in row[0])
+    except sqlite3.Error:
+        return False
+
+
 def review_digest() -> str:
     """Fingerprint of every review sign-off (templates + name pools) in force for this run."""
     import hashlib
@@ -249,6 +259,9 @@ def main(argv=None) -> int:
              "run_budget": "the smoke-test attempt limit was reached (retries count too): rerun to continue",
              "daily_cap": "your --daily-cap was reached: rerun later to resume",
              "model_substituted": "the provider served a different model than requested (benchmark mode stops)"}
+    if rep.stopped_reason == "auth" and _last_error_mentions(args.cache, rep.model_id, "1010"):
+        hints["auth"] = ("blocked by the provider's firewall (Cloudflare error 1010: client signature), "
+                         "not a key problem")
     if rep.stopped_reason:
         print(f"STOPPED ({rep.stopped_reason}): {hints.get(rep.stopped_reason, '')}. {rep.remaining} jobs left; "
               "rerunning the same command resumes without repeating answered prompts.")
