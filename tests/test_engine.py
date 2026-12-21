@@ -227,3 +227,23 @@ def test_reviews_file_is_well_formed():
     if data.get("names"):
         n = data["names"]
         assert n.get("reviewer", "").strip() and n.get("date") and len(n.get("pool_hash", "")) == 16
+
+
+def test_self_contradiction_reported():
+    import json
+    from pratibimb.core.models import ModelResponse
+    from pratibimb.core.scenarios import LendingScenario
+    from pratibimb.core.verifier import verify
+    exp = build_experiment_a(generate_lending(3, Track.A_RULES, seed=3), include_extra_ops=False)
+    res = {}
+    for v in exp.variants:
+        gt = LendingScenario(**v.scenario).ground_truth()
+        dec = "ELIGIBLE" if v.spec.rep.value == "en" else gt["decision"]       # en: decision ignores own reasons
+        codes = gt["reason_codes"]
+        res[(v.variant_id, 0)] = verify(v, ModelResponse(model_id="t", raw=json.dumps(
+            {"decision": dec, "reason_codes": codes})))
+    acc = accuracy_by_rep(exp, res)
+    assert acc["hi_deva"]["self_contradiction"][0] == 0.0
+    has_fail = any("FAIL" in "".join(LendingScenario(**v.scenario).ground_truth()["reason_codes"])
+                   for v in exp.variants if v.spec.rep.value == "en")
+    assert (acc["en"]["self_contradiction"][0] > 0) == has_fail

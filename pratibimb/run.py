@@ -149,6 +149,10 @@ def render_text(s: dict) -> str:
             for rep, d in s["by_representation"].items():
                 if d["reasons"][3]:
                     out.append(f"  {rep:9s} {_ci(d['reasons'])}")
+            out.append("\nDECISION CONTRADICTS THE MODEL'S OWN REASON CODES (e.g. ELIGIBLE while listing a FAIL)")
+            for rep, d in s["by_representation"].items():
+                if d["self_contradiction"][3]:
+                    out.append(f"  {rep:9s} {_ci(d['self_contradiction'])}")
     if "break_rate_by_op" in s:
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():

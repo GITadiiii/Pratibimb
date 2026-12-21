@@ -65,6 +65,7 @@ def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0) -> dict[str, dic
     cond, overall, cov = defaultdict(dict), defaultdict(dict), defaultdict(lambda: [0, 0])
     planned, infra = defaultdict(int), defaultdict(int)
     reasons = defaultdict(dict)        # rule track: reason codes exactly right, among answered prompts
+    contradict = defaultdict(dict)     # rule track: decision contradicts the model's OWN reason codes
     for v in exp.variants:
         if not _is_plain(v):
             continue
@@ -82,12 +83,15 @@ def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0) -> dict[str, dic
             cond[rep][v.scenario_id] = 1.0 if r.correct else 0.0
             if r.reasons_correct is not None:
                 reasons[rep][v.scenario_id] = 1.0 if r.reasons_correct else 0.0
+            if r.reasons_consistent is not None:
+                contradict[rep][v.scenario_id] = 0.0 if r.reasons_consistent else 1.0
     return {rep: {"planned": planned[rep], "infra_errors": infra[rep], "attempted": cov[rep][1],
                   "valid": cov[rep][0],
                   "coverage": cov[rep][0] / cov[rep][1] if cov[rep][1] else NAN,
                   "conditional": bootstrap_ci(cond[rep]) + (len(cond[rep]),),
                   "overall": bootstrap_ci(overall[rep]) + (len(overall[rep]),),
-                  "reasons": bootstrap_ci(reasons[rep]) + (len(reasons[rep]),)}
+                  "reasons": bootstrap_ci(reasons[rep]) + (len(reasons[rep]),),
+                  "self_contradiction": bootstrap_ci(contradict[rep]) + (len(contradict[rep]),)}
             for rep in planned}
 
 
