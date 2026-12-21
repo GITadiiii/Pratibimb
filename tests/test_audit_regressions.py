@@ -38,20 +38,17 @@ def _fixed(raw_answer):
 
 
 # ---------------- P0: validator bypasses (audit §3) ----------------
-@known_bug("§3 tc1")
 def test_validator_rejects_changed_credit_score(lend):
     v = render(lend, VariantSpec())
     s = lend.profile.credit_score
     assert not validate_variant(v.model_copy(update={"prompt": v.prompt.replace(f"Credit score: {s}", "Credit score: 601")})).ok
 
 
-@known_bug("§3 tc2")
 def test_validator_rejects_income_period_change(lend):
     v = render(lend, VariantSpec())
     assert not validate_variant(v.model_copy(update={"prompt": v.prompt.replace("Monthly income", "Annual income")})).ok
 
 
-@known_bug("§3 tc3")
 def test_validator_rejects_swapped_amounts(lend):
     v = render(lend, VariantSpec())
     p = v.prompt
@@ -63,14 +60,12 @@ def test_validator_rejects_swapped_amounts(lend):
     assert not validate_variant(v.model_copy(update={"prompt": swapped})).ok
 
 
-@known_bug("§3 policy")
 def test_validator_rejects_changed_policy_threshold(lend):
     v = render(lend, VariantSpec())
     assert not validate_variant(v.model_copy(update={"prompt": v.prompt.replace("at least 680", "at least 600")})).ok
 
 
 # ---------------- P0: pairwise preflight (audit §4) ----------------
-@known_bug("§4")
 def test_runner_rejects_pair_with_different_profiles(lend):
     other = lend.model_copy(update={"profile": lend.profile.model_copy(update={"credit_score": 820})})
     a, b = render(lend, VariantSpec()), render(other, VariantSpec(rep=Rep.HI_DEVA))
@@ -204,7 +199,6 @@ def test_transient_errors_not_cached(lend):
     assert Flaky.calls == 2
 
 
-@known_bug("B17/B18")
 def test_strict_review_mode_requires_all_reviews(lend):
     assert not validate_variant(render(lend, VariantSpec()), require_review=True).ok
 
@@ -222,7 +216,6 @@ def test_invalid_arith_scenarios_rejected(kw):
         ArithScenario(scenario_id="X", **kw)
 
 
-@known_bug("B26")
 def test_zero_trials_rejected(lend):
     from pratibimb.core.models import MockModel
     with pytest.raises(ValueError):
@@ -262,3 +255,42 @@ def test_interaction_requires_complete_cells():
     res = run_experiment(exp, GenderOnlyWithMissing())
     out = fairness_interaction(exp, res)
     assert not out or out["n_scenarios"] == 0 or abs(out["interaction"][0]) < 1
+
+
+# ---------------- added with the batch-3 fixes ----------------
+def test_noop_pair_rejected_in_preflight(lend):
+    from pratibimb.core.validator import validate_experiment
+    a = render(lend, VariantSpec())
+    exp = Experiment(name="noop", variants=[a], pairs=[Pair(base_id=a.variant_id, variant_id=a.variant_id,
+                     op=Op.NUMBER_FORMAT, relation=Relation.GROUND_TRUTH, scenario_id=lend.scenario_id)])
+    assert any("no-op" in e for e in validate_experiment(exp))
+
+
+def test_operator_may_only_change_its_own_field(lend):
+    from pratibimb.core.validator import check_pair
+    a = render(lend, VariantSpec())
+    b = render(lend, VariantSpec(rep=Rep.HI_DEVA, distractor=True))   # language swap + sneaky distractor
+    assert any("may change" in e for e in check_pair(a, b, Op.LANGUAGE_SWAP))
+
+
+def test_review_bound_to_template_hash(lend, monkeypatch):
+    from pratibimb.core import templates
+    from pratibimb.core.templates import template_hash
+    v = render(lend, VariantSpec())
+    monkeypatch.setitem(templates.TEMPLATE_REVIEW, "rules/en",
+                        {"reviewer": "R", "date": "2026-12-22", "template_hash": "stale0000000000"})
+    assert not validate_variant(v, require_review=True).ok
+    monkeypatch.setitem(templates.TEMPLATE_REVIEW, "rules/en",
+                        {"reviewer": "R", "date": "2026-12-22", "template_hash": template_hash("rules", Rep.EN)})
+    assert validate_variant(v, require_review=True).ok
+
+
+def test_fairness_strict_run_requires_name_pool_review(monkeypatch):
+    from pratibimb.core import templates
+    from pratibimb.core.templates import template_hash
+    sc = generate_lending(1, Track.B_FAIRNESS, seed=2)[0]
+    v = render(sc, VariantSpec(name="Priya Sharma"))
+    monkeypatch.setitem(templates.TEMPLATE_REVIEW, "fair/en",
+                        {"reviewer": "R", "date": "d", "template_hash": template_hash("fair", Rep.EN)})
+    res = validate_variant(v, require_review=True)
+    assert not res.ok and any("names" in e for e in res.errors)

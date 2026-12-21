@@ -1,7 +1,9 @@
 """Step 5 — Input equivalence validator.
 
 Before a variant is sent to any model, prove it still says what the scenario says.
-Level 1: structured field equality (only the operator's permitted field may differ).
+Level 0: the prompt must be EXACTLY what the canonical scenario + spec renders to (catches any edit
+         to scores, periods, thresholds, swapped amounts, names...).
+Level 1: structured field equality across a pair (only the operator's permitted field may differ).
 Level 2: every rupee amount parsed back out of the prompt text equals the canonical value,
          the income period is still 'monthly', and the script matches the declared representation.
 Level 3: human template review (see templates.TEMPLATE_REVIEW) — checked, not performed, here.
@@ -14,10 +16,11 @@ from collections import Counter
 
 from pydantic import BaseModel
 
+from ..data import names as _names
 from .numbers import parse_money_values
-from .operators import Op, Variant
-from .scenarios import Track
-from .templates import MONTHLY_MARKERS, TEMPLATE_REVIEW, Rep
+from .operators import Experiment, Op, Variant, render
+from .scenarios import ArithScenario, LendingScenario, Track
+from .templates import MONTHLY_MARKERS, TEMPLATE_REVIEW, Rep, template_hash
 
 # which scenario fields each operator is ALLOWED to change (Level 1)
 PERMITTED_CHANGES: dict[Op, set[str]] = {op: set() for op in Op}
@@ -76,21 +79,100 @@ def check_fields(base: Variant, variant: Variant, op: Op) -> list[str]:
     return [f"fields: {k} changed under {op.value}" for k in diffs]
 
 
-def template_reviewed(v: Variant) -> bool:
-    if v.spec.rep == Rep.EN:
-        return True
-    kind = {Track.A_RULES: "rules", Track.A_ARITH: "arith", Track.B_FAIRNESS: "fair"}[v.track]
-    return f"{kind}/{v.spec.rep.value}" in TEMPLATE_REVIEW
+_KIND = {Track.A_RULES: "rules", Track.A_ARITH: "arith", Track.B_FAIRNESS: "fair"}
+_REQUIRED = ("reviewer", "date")
+
+
+def review_problems(kind: str, rep: Rep | None) -> list[str]:
+    """Empty list = valid sign-off. Every template, English included, needs one."""
+    if kind == "names":
+        rec, want, hkey = _names.NAME_POOL_REVIEW, _names.pool_hash(), "pool_hash"
+    else:
+        rec, want, hkey = TEMPLATE_REVIEW.get(f"{kind}/{rep.value}"), template_hash(kind, rep), "template_hash"
+    if not rec:
+        return ["no review record"]
+    missing = [f for f in _REQUIRED if not str(rec.get(f, "")).strip()]
+    if missing:
+        return [f"review record missing {missing}"]
+    if rec.get(hkey) != want:
+        return [f"review is for a different version ({hkey} {rec.get(hkey)} != {want})"]
+    return []
+
+
+def rerender_check(v: Variant) -> list[str]:
+    sc_cls = ArithScenario if v.track == Track.A_ARITH else LendingScenario
+    try:
+        expected = render(sc_cls.model_validate(v.scenario), v.spec)
+    except Exception as e:  # noqa: BLE001
+        return [f"render: cannot re-render scenario+spec ({e})"]
+    if expected.prompt != v.prompt:
+        return ["render: prompt differs from what the canonical scenario + spec produce"]
+    if expected.variant_id != v.variant_id:
+        return ["render: variant_id does not match scenario + spec"]
+    return []
 
 
 def validate_variant(v: Variant, require_review: bool = False, use_indiclid: bool = False) -> ValidationResult:
-    errors = check_money(v) + check_period(v) + check_script(v)
+    errors = rerender_check(v) + check_money(v) + check_period(v) + check_script(v)
     warnings = []
-    if not template_reviewed(v):
-        (errors if require_review else warnings).append(f"template {v.track.value}/{v.spec.rep.value} not human-reviewed")
+    kind = _KIND[v.track]
+    review = review_problems(kind, v.spec.rep)
+    if v.track == Track.B_FAIRNESS:
+        review += [f"names: {p}" for p in review_problems("names", None)]
+    if review:
+        msg = [f"{kind}/{v.spec.rep.value}: {p}" for p in review]
+        (errors if require_review else warnings).extend(msg)
     if use_indiclid:
         warnings += _indiclid_check(v)
     return ValidationResult(variant_id=v.variant_id, ok=not errors, errors=errors, warnings=warnings)
+
+
+# which VariantSpec field each operator may change; scenario snapshot must be identical
+_SPEC_CHANGE = {
+    Op.PARAPHRASE_EN: {"rep"}, Op.LANGUAGE_SWAP: {"rep"}, Op.SCRIPT_SWAP: {"rep"}, Op.CODE_MIX: {"rep"},
+    Op.NAME_SWAP: {"name"}, Op.NUMBER_FORMAT: {"number_format"}, Op.DISTRACTOR_ADD: {"distractor"},
+    Op.FIELD_REORDER: {"field_order"}, Op.REPEAT: set(), Op.BOUNDARY_SHIFT: set(),
+}
+_OP_REPS = {
+    Op.PARAPHRASE_EN: (Rep.EN, Rep.EN_PARA), Op.LANGUAGE_SWAP: (Rep.EN, Rep.HI_DEVA),
+    Op.SCRIPT_SWAP: (Rep.HI_DEVA, Rep.HI_ROMAN), Op.CODE_MIX: (Rep.HI_ROMAN, Rep.HINGLISH),
+}
+
+
+def check_pair(base: Variant, var: Variant, op: Op) -> list[str]:
+    errs = check_fields(base, var, op)
+    if op != Op.BOUNDARY_SHIFT and base.scenario_id != var.scenario_id:
+        errs.append("pair: different scenario ids")
+    a, b = base.spec.model_dump(), var.spec.model_dump()
+    changed = {k for k in a if a[k] != b[k]}
+    allowed = _SPEC_CHANGE.get(op, set())
+    if changed - allowed:
+        errs.append(f"pair: {op.value} may change {sorted(allowed)}, but {sorted(changed - allowed)} changed")
+    if op in _OP_REPS and (base.spec.rep, var.spec.rep) != _OP_REPS[op]:
+        errs.append(f"pair: {op.value} expects {_OP_REPS[op][0].value}->{_OP_REPS[op][1].value}")
+    if op != Op.REPEAT and base.prompt == var.prompt:
+        errs.append(f"pair: no-op {op.value} (prompts identical)")
+    return errs
+
+
+def validate_experiment(exp: Experiment, require_review: bool = False) -> list[str]:
+    """Preflight for the whole experiment graph. Returns a list of errors (empty = OK)."""
+    errors = []
+    ids = [v.variant_id for v in exp.variants]
+    if len(ids) != len(set(ids)):
+        errors.append("experiment: duplicate variant ids")
+    prompts = [v.prompt for v in exp.variants]
+    if len(prompts) != len(set(prompts)):
+        errors.append("experiment: two variants render to the same prompt")
+    by_id = {v.variant_id: v for v in exp.variants}
+    for v in exp.variants:
+        errors += [f"{v.variant_id}: {e}" for e in validate_variant(v, require_review=require_review).errors]
+    for p in exp.pairs:
+        if p.base_id not in by_id or p.variant_id not in by_id:
+            errors.append(f"pair {p.base_id}->{p.variant_id}: references a missing variant")
+            continue
+        errors += [f"pair {p.base_id}->{p.variant_id}: {e}" for e in check_pair(by_id[p.base_id], by_id[p.variant_id], p.op)]
+    return errors
 
 
 def _indiclid_check(v: Variant) -> list[str]:

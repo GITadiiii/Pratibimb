@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .models import GenConfig, ModelAdapter, ModelResponse
 from .operators import Experiment
-from .validator import validate_variant
+from .validator import validate_experiment
 from .verifier import Verified, verify
 
 
@@ -47,12 +47,12 @@ def run_experiment(exp: Experiment, model: ModelAdapter, config: GenConfig | Non
                    shuffle_seed: int = 0) -> dict[tuple[str, int], Verified]:
     config = config or GenConfig()
     cache = cache or ResponseCache()
-    jobs = []
-    for v in exp.variants:
-        vr = validate_variant(v, require_review=require_review)
-        if not vr.ok:
-            raise ValueError(f"variant {v.variant_id} failed validation: {vr.errors}")
-        jobs += [(v, t) for t in range(trials)]
+    if trials < 1:
+        raise ValueError("trials must be >= 1")
+    errors = validate_experiment(exp, require_review=require_review)
+    if errors:
+        raise ValueError(f"experiment {exp.name} failed preflight ({len(errors)} errors): {errors[:5]}")
+    jobs = [(v, t) for v in exp.variants for t in range(trials)]
     random.Random(shuffle_seed).shuffle(jobs)          # randomise execution order
     results = {}
     for v, t in jobs:

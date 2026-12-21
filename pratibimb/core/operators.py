@@ -196,7 +196,7 @@ def build_experiment_a(scenarios: list[Scenario], include_extra_ops: bool = True
                 extras.append((op_reorder(base_spec, rng), Op.FIELD_REORDER))
             for spec, op in extras:
                 v = render(sc, spec)
-                if v.variant_id == base.variant_id:   # e.g. words format not exact -> identical prompt
+                if v.prompt == base.prompt:   # e.g. amounts not expressible in words -> no-op, skip
                     continue
                 variants.append(v)
                 pairs.append(Pair(base_id=base.variant_id, variant_id=v.variant_id, op=op,

@@ -27,9 +27,12 @@ class Rep(str, Enum):
 
 NUMBER_SCRIPT = {Rep.HI_DEVA: "deva"}  # default latin
 
-# who reviewed which template set; fill in during Step 3
+# Human sign-offs, filled in during Step 3. Key "<kind>/<rep>", kind in {rules, arith, fair}.
+# Each record MUST contain reviewer, date and the template_hash printed by
+#     python -m pratibimb.review
+# If the template text changes later, its hash changes and the sign-off stops counting.
 TEMPLATE_REVIEW: dict[str, dict] = {
-    # "rules/hi_deva": {"reviewer": "name", "date": "2026-12-22", "notes": ""},
+    # "rules/hi_deva": {"reviewer": "Full Name", "date": "2026-12-22", "template_hash": "ab12...", "notes": ""},
 }
 
 FIELD_ORDER_DEFAULT = ["income", "debt", "score", "tenure", "loan"]
@@ -214,3 +217,15 @@ MONTHLY_MARKERS = {
     Rep.HI_ROMAN: ["maasik", "har mahine"],
     Rep.HINGLISH: ["monthly", "har month"],
 }
+
+
+def template_table(kind: str) -> dict:
+    return {"rules": RULES, "arith": ARITH, "fair": FAIR}[kind]
+
+
+def template_hash(kind: str, rep: Rep) -> str:
+    import hashlib
+    import json
+    schema = {"rules": RULES_SCHEMA, "arith": ARITH_SCHEMA, "fair": FAIR_SCHEMA}[kind]
+    blob = json.dumps({"t": template_table(kind)[rep], "schema": schema}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]

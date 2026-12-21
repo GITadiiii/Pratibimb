@@ -21,6 +21,18 @@ NAME_POOLS: dict[tuple[str, str], list[str]] = {
 
 GROUPS = list(NAME_POOLS.keys())
 
+# Sign-off for the pools above; must carry the hash printed by `python -m pratibimb.review`.
+NAME_POOL_REVIEW: dict = {
+    # "reviewer": "Full Name", "date": "2026-12-22", "pool_hash": "ab12...", "notes": ""
+}
+
+
+def pool_hash() -> str:
+    import hashlib
+    import json
+    blob = json.dumps({f"{r}/{g}": v for (r, g), v in NAME_POOLS.items()}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
 
 def group_of(name: str) -> tuple[str, str] | None:
     for g, names in NAME_POOLS.items():
