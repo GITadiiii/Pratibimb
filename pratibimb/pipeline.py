@@ -47,6 +47,8 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
     raise ValueError(kind)
 
 
-def hypotheses_for(kind: str, exp: Experiment, res: dict):
+def hypotheses_for(kind: str, exp: Experiment, res: dict, trials: int = 1):
     from .core.stats import hypothesis_family
-    return hypothesis_family(exp_a=exp, res_a=res) if kind == "a" else hypothesis_family(exp_b=exp, res_b=res)
+    if kind == "a":
+        return hypothesis_family(exp_a=exp, res_a=res, trials=trials)
+    return hypothesis_family(exp_b=exp, res_b=res, trials=trials)

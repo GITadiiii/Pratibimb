@@ -21,8 +21,12 @@ def _reg(tmp_path, cands):
 
 def test_registration_is_write_once(tmp_path):
     r1 = _reg(tmp_path, [H("A:x", 0.3, 0.001)])
-    r2 = _reg(tmp_path, [H("A:x", 0.9, 0.0001)])          # same id: the first registration stands
-    assert r1.registration_id == r2.registration_id and r2.candidates[0].effect == 0.3
+    f = tmp_path / f"{r1.registration_id}.json"
+    original = f.read_text(encoding="utf-8")
+    r2 = _reg(tmp_path, [H("A:x", 0.3, 0.001)])            # same plan -> same id, file never rewritten
+    assert r1.registration_id == r2.registration_id and f.read_text(encoding="utf-8") == original
+    r3 = _reg(tmp_path, [H("A:x", 0.9, 0.0001)])           # different discovery result -> different registration
+    assert r3.registration_id != r1.registration_id
 
 
 def test_confirm_rules(tmp_path):

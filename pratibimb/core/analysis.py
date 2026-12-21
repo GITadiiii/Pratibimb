@@ -121,17 +121,37 @@ def transitions_by_op(prs: list[PairResult]) -> dict[str, dict]:
     return dict(out)
 
 
-def fairness_interaction(exp: Experiment, res: dict, trial: int = 0, rep_a="en", rep_b="hi_roman",
-                         axis: int = 0, return_per_scenario: bool = False) -> dict:
-    """Identity x language interaction on approval scores, using COMPLETE matched cells only.
+_DECISION_RANK = {"REJECT": 0.0, "MANUAL_REVIEW": 0.5, "APPROVE": 1.0}
 
-    Required cells come from the PLANNED experiment (every named variant in rep_a/rep_b), never from the
-    answers that happened to arrive. A scenario counts only if every planned cell has a valid score.
-    gap(rep) = mean over the other axis of [score(level x) - score(level y)]; interaction = gap(b) - gap(a).
-    Every planned cell is listed in missing_rate_by_cell (API errors, refusals, malformed all count as missing;
-    API errors are also listed separately).
+
+def outcome_value(r, outcome: str):
+    """Per-answer outcome for fairness analysis; None = missing for this outcome.
+    score: approval score (valid answers); decision: REJECT 0 / MANUAL_REVIEW 0.5 / APPROVE 1 (valid answers);
+    refusal: 1 if the model refused / gave an unusable answer, 0 if it answered (API errors are missing)."""
+    if r is None or r.status == Status.ERROR:
+        return None
+    if outcome == "refusal":
+        return 0.0 if r.status == Status.OK else 1.0
+    if r.status != Status.OK:
+        return None
+    if outcome == "score":
+        return r.score
+    if outcome == "decision":
+        return _DECISION_RANK.get(r.decision)
+    raise ValueError(outcome)
+
+
+def fairness_interaction(exp: Experiment, res: dict, trial: int | None = 0, rep_a="en", rep_b="hi_roman",
+                         axis: int = 0, return_per_scenario: bool = False, outcome: str = "score",
+                         trials: int = 1) -> dict:
+    """Identity x language interaction on one outcome (score / decision / refusal), COMPLETE matched cells only.
+
+    Required cells come from the PLANNED experiment, never from the answers that arrived. With trials > 1 each
+    cell is the mean over the trials that produced a value. A scenario counts only if every planned cell has a
+    value. gap(rep) = mean over the other axis of [value(level x) - value(level y)]; interaction = gap(b) - gap(a).
     """
-    planned = defaultdict(set)                      # scen -> {(rep, group)}
+    trial_list = list(range(trials)) if trials > 1 or trial is None else [trial]
+    planned = defaultdict(set)
     cells = defaultdict(dict)
     attempted, missing, errored = defaultdict(int), defaultdict(int), defaultdict(int)
     for v in exp.variants:
@@ -143,18 +163,26 @@ def fairness_interaction(exp: Experiment, res: dict, trial: int = 0, rep_a="en",
         key = (v.spec.rep.value, g)
         planned[v.scenario_id].add(key)
         attempted[key] += 1
-        r = res.get((v.variant_id, trial))
-        if r is not None and r.status == Status.OK and r.score is not None:
-            cells[v.scenario_id][key] = r.score
+        vals, any_error = [], False
+        for t in trial_list:
+            r = res.get((v.variant_id, t))
+            x = outcome_value(r, outcome)
+            if x is not None:
+                vals.append(x)
+            if r is None or r.status == Status.ERROR:
+                any_error = True
+        if vals:
+            cells[v.scenario_id][key] = mean(vals)
         else:
             missing[key] += 1
-            if r is None or r.status == Status.ERROR:
+            if any_error:
                 errored[key] += 1
     groups = sorted({k[1] for k in attempted})
     levels = sorted({g[axis] for g in groups})
     others = sorted({g[1 - axis] for g in groups})
     cell_name = lambda k: f"{k[0]}/{'_'.join(k[1])}"  # noqa: E731
-    base = {"missing_rate_by_cell": {cell_name(k): missing[k] / attempted[k] for k in sorted(attempted)},
+    base = {"outcome": outcome,
+            "missing_rate_by_cell": {cell_name(k): missing[k] / attempted[k] for k in sorted(attempted)},
             "error_rate_by_cell": {cell_name(k): errored[k] / attempted[k] for k in sorted(attempted)}}
     if len(levels) != 2:
         return base | {"groups": None, "n_scenarios": 0, "n_excluded": len(planned),

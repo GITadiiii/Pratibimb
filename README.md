@@ -72,14 +72,28 @@ Until templates and name pools are reviewed, real runs are pilots only; add `--r
 python -m pratibimb.run --model ollama:qwen3:4b --experiment a --scenarios 30 --no-extra-ops --max-tokens 1024 --confirm-seed 1007 --yes
 ```
 1. Discovery run (seed 7): every hypothesis gets an effect, 95% CI, permutation p-value and a Benjamini-Hochberg
-   adjusted p-value. Significant ones are CANDIDATES.
-2. Candidates are registered (write-once JSON in `evidence/registrations/`) before any confirmation data exists.
-3. Confirmation run on fresh scenarios (seed 1007, content-disjoint from discovery) tests only the registered
-   candidates. Same direction + adjusted p <= 0.05 = CONFIRMED.
-4. One Break Certificate per candidate in `evidence/certificates/` (HTML to read, JSON for machines), with both runs'
-   statistics, model provenance and example prompts with the raw replies.
-5. `python -m pratibimb.replay evidence/certificates/<id>.json` re-scores the saved answers and must reproduce
-   the certificate exactly; add `--live --yes` to ask the model again.
+   adjusted p-value. Fairness is tested on three outcomes: approval score, the recommendation itself
+   (REJECT / MANUAL_REVIEW / APPROVE) and refusal. With `--trials N` every scenario's value is the mean of its N
+   trials (the scenario is the unit), in both stages.
+2. The whole confirmation plan is registered (write-once JSON in `evidence/registrations/`) before any
+   confirmation data exists: confirmation seed, trials, settings, served model versions, dataset hashes, full
+   hypothesis family, q and the minimum meaningful effect (for scores: the wording noise measured by the paraphrase
+   control). The registration id is a hash of all of it. One discovery run gets one confirmation plan: a second
+   `--confirm-seed` for the same discovery is refused.
+3. Confirmation runs on fresh scenarios in a namespace tied to the registration (earlier answers cannot be reused).
+   BH runs over every registered candidate (an unmeasurable one counts as p = 1). CONFIRMED = same served model
+   versions, same direction, adjusted p <= q and at least the meaningful effect. Significant but smaller than
+   wording noise is reported as "SIGNIFICANT, BELOW MEANINGFUL EFFECT", not as a finding.
+4. One Break Certificate per candidate in `evidence/certificates/` (HTML + JSON), with examples that show the exact
+   registered contrast (an interaction shows the same profile in both languages for both groups) and a SHA-256
+   integrity hash. Mock-model certificates are marked SYNTHETIC.
+5. `python -m pratibimb.replay evidence/certificates/<id>.json` independently recomputes everything from the saved
+   answers (registration, designs, served models, both stages' statistics, verdict, examples) and fails on any
+   difference; `--live --yes` asks the model again and fails if a different model version answers.
+
+Safety rails: smoke mode never registers or certifies anything (confirmation is only a rehearsal inside the same
+`--smoke-limit` budget); a run that stops, errors or gets a substituted model, including from cached answers,
+exits non-zero and produces no verdict; the dry run shows the total call budget including confirmation.
 
 ## Next: Steps 9–12
 Gemini and Groq adapters (pinned model IDs; reasoning disabled or stripped; JSON mode), an async rate-limited

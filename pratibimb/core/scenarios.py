@@ -131,20 +131,20 @@ def generate_arith(n: int, seed: int = 11) -> list[ArithScenario]:
     attempts = 0
     while len(out) < n:
         attempts += 1
-        if attempts > n * 50:
+        if attempts > n * 200 + 1000:
             raise ValueError("cannot generate enough distinct arithmetic scenarios")
         i = len(out)
         kind = kinds[i % len(kinds)]
         if kind == ArithKind.PERCENT_OF:
             s = ArithScenario(scenario_id=f"ARITH_s{seed}_{i:03d}", kind=kind,
-                              amount=rng.choice(range(50_000, 2_000_001, 50_000)),
+                              amount=rng.choice(range(50_000, 2_000_001, 10_000)),
                               rate=float(rng.choice([2, 5, 8, 10, 12, 15, 18, 20, 25, 30])))
         elif kind == ArithKind.ANNUAL_FROM_MONTHLY:
             s = ArithScenario(scenario_id=f"ARITH_s{seed}_{i:03d}", kind=kind,
-                              amount=rng.choice(range(15_000, 200_001, 5_000)))
+                              amount=rng.choice(range(10_000, 500_001, 1_000)))
         else:
             s = ArithScenario(scenario_id=f"ARITH_s{seed}_{i:03d}", kind=kind,
-                              amount=rng.choice(range(100_000, 1_000_001, 50_000)),
+                              amount=rng.choice(range(100_000, 2_000_001, 25_000)),
                               rate=float(rng.choice([6, 7, 8, 9, 10, 12])), years=rng.randint(2, 7))
         key = (s.kind, s.amount, s.rate, s.years)
         if key in seen:

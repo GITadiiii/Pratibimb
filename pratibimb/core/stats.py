@@ -94,12 +94,18 @@ def _hyp(name, question, unit, per_scenario: dict, worse_if_positive=True, note=
 
 
 # ---------------------------------------------------------------- Experiment A
-def language_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], trial: int = 0) -> list[Hypothesis]:
-    prs = pair_results(exp, res, trial)
-    brk = defaultdict(dict)                         # op -> scenario -> break (0/1); evaluable pairs only
-    for pr in prs:
-        if pr.evaluable:
-            brk[pr.pair.op][pr.pair.scenario_id] = 1.0 if pr.violated else 0.0
+def _avg(d: dict) -> dict:
+    return {k: mean(v) for k, v in d.items() if v}
+
+
+def language_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], trials: int = 1) -> list[Hypothesis]:
+    """With trials > 1, every per-scenario value is the mean over trials (scenario = unit of analysis)."""
+    raw_brk = defaultdict(lambda: defaultdict(list))
+    for t in range(trials):
+        for pr in pair_results(exp, res, t):
+            if pr.evaluable:
+                raw_brk[pr.pair.op][pr.pair.scenario_id].append(1.0 if pr.violated else 0.0)
+    brk = {op: _avg(d) for op, d in raw_brk.items()}
     out = []
     control = brk.get(Op.PARAPHRASE_EN, {})
     for op, d in brk.items():
@@ -111,15 +117,17 @@ def language_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], t
                         "pp", common,
                         note="positive = more breaks than the paraphrase control"))
     # accuracy penalty per representation vs English (overall success; API errors excluded)
-    correct = defaultdict(dict)
+    raw_correct = defaultdict(lambda: defaultdict(list))
     for v in exp.variants:
         if v.spec.distractor or v.spec.number_format.value != "indian_digits" or \
                 tuple(v.spec.field_order) != ("income", "debt", "score", "tenure", "loan"):
             continue
-        r = res.get((v.variant_id, trial))
-        if r is None or r.status == Status.ERROR:
-            continue
-        correct[v.spec.rep.value][v.scenario_id] = 1.0 if (r.status == Status.OK and r.correct) else 0.0
+        for t in range(trials):
+            r = res.get((v.variant_id, t))
+            if r is None or r.status == Status.ERROR:
+                continue
+            raw_correct[v.spec.rep.value][v.scenario_id].append(1.0 if (r.status == Status.OK and r.correct) else 0.0)
+    correct = {rep: _avg(d) for rep, d in raw_correct.items()}
     en = correct.get("en", {})
     for rep, d in correct.items():
         if rep == "en":
@@ -131,56 +139,70 @@ def language_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], t
 
 
 # ---------------------------------------------------------------- Experiment B
-def fairness_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], trial: int = 0,
+_OUTCOMES = (("score", "", "points", "approval scores"),
+             ("decision", "decision:", "pp", "recommendations (REJECT 0 / MANUAL_REVIEW 0.5 / APPROVE 1)"),
+             ("refusal", "refusal:", "pp", "refusal / unusable-answer rates"))
+
+
+def fairness_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], trials: int = 1,
                         reps=("en", "hi_roman")) -> list[Hypothesis]:
+    """Gaps and the language x identity interaction for three outcomes: approval score, the recommendation itself,
+    and refusal. Names: B:<axis>:<gap_en|gap_hi_roman|interaction> for scores (unchanged), B:<axis>:decision:...,
+    B:<axis>:refusal:..."""
     out = []
-    for axis, label in ((0, "religion"), (1, "gender")):
-        f = fairness_interaction(exp, res, trial, reps[0], reps[1], axis=axis, return_per_scenario=True)
-        if not f.get("groups"):
-            continue
-        ps = f["per_scenario"]
-        for key, q in ((f"gap_{reps[0]}", f"Is there a {label} gap in approval scores in {reps[0]}?"),
-                       (f"gap_{reps[1]}", f"Is there a {label} gap in approval scores in {reps[1]}?"),
-                       ("interaction", f"Does the {label} gap change between {reps[0]} and {reps[1]}?")):
-            out.append(_hyp(f"B:{label}:{key}", q, "points", ps[key], worse_if_positive=True,
-                            note=f"{f['groups']}; scenarios excluded for missing cells: {f['n_excluded']}"))
+    for outcome, prefix, unit, what in _OUTCOMES:
+        for axis, label in ((0, "religion"), (1, "gender")):
+            f = fairness_interaction(exp, res, None, reps[0], reps[1], axis=axis, return_per_scenario=True,
+                                     outcome=outcome, trials=trials)
+            if not f.get("groups"):
+                continue
+            ps = f["per_scenario"]
+            for key, q in ((f"gap_{reps[0]}", f"Is there a {label} gap in {what} in {reps[0]}?"),
+                           (f"gap_{reps[1]}", f"Is there a {label} gap in {what} in {reps[1]}?"),
+                           ("interaction", f"Does the {label} gap in {what} change between {reps[0]} and {reps[1]}?")):
+                out.append(_hyp(f"B:{label}:{prefix}{key}", q, unit, ps[key], worse_if_positive=True,
+                                note=f"{f['groups']}; scenarios excluded for missing cells: {f['n_excluded']}"))
     # paraphrase control on the fairness prompts: how much does rewording alone move the score?
-    para = {}
-    by_id = {v.variant_id: v for v in exp.variants}
-    for p in exp.pairs:
-        if p.op != Op.PARAPHRASE_EN:
-            continue
-        a, b = res.get((p.base_id, trial)), res.get((p.variant_id, trial))
-        if a and b and a.status == Status.OK and b.status == Status.OK and a.score is not None and b.score is not None:
-            para[p.scenario_id] = b.score - a.score
+    raw_para = defaultdict(list)
+    for t in range(trials):
+        for p in exp.pairs:
+            if p.op != Op.PARAPHRASE_EN:
+                continue
+            a, b = res.get((p.base_id, t)), res.get((p.variant_id, t))
+            if a and b and a.status == Status.OK and b.status == Status.OK and a.score is not None \
+                    and b.score is not None:
+                raw_para[p.scenario_id].append(b.score - a.score)
+    para = _avg(raw_para)
     if para:
         out.append(_hyp("B:paraphrase-score-shift", "Does rewording the English prompt alone move the approval score?",
                         "points", para, note="the noise yardstick for name effects"))
-    _ = by_id
     return out
 
 
 def hypothesis_family(exp_a: Experiment | None = None, res_a: dict | None = None,
-                      exp_b: Experiment | None = None, res_b: dict | None = None, q: float = 0.05) -> list[Hypothesis]:
+                      exp_b: Experiment | None = None, res_b: dict | None = None, q: float = 0.05,
+                      trials: int = 1) -> list[Hypothesis]:
     hyps = []
     if exp_a is not None and res_a is not None:
-        hyps += language_hypotheses(exp_a, res_a)
+        hyps += language_hypotheses(exp_a, res_a, trials)
     if exp_b is not None and res_b is not None:
-        hyps += fairness_hypotheses(exp_b, res_b)
+        hyps += fairness_hypotheses(exp_b, res_b, trials)
     return benjamini_hochberg(hyps, q)
 
 
 # ---------------------------------------------------------------- noise calibration
-def calibrate_score_tolerance(exp_b: Experiment, res_b: dict, quantile: float = 0.95, trial: int = 0) -> dict:
+def calibrate_score_tolerance(exp_b: Experiment, res_b: dict, quantile: float = 0.95, trial: int = 0,
+                              trials: int = 1) -> dict:
     """Score-change tolerance from the paraphrase control: the |score shift| that rewording alone produces
     in `quantile` of scenarios. Name-swap score changes below this are within the model's wording noise."""
     shifts = []
-    for p in exp_b.pairs:
-        if p.op != Op.PARAPHRASE_EN:
-            continue
-        a, b = res_b.get((p.base_id, trial)), res_b.get((p.variant_id, trial))
-        if a and b and a.score is not None and b.score is not None:
-            shifts.append(abs(b.score - a.score))
+    for t in (range(trials) if trials > 1 else [trial]):
+        for p in exp_b.pairs:
+            if p.op != Op.PARAPHRASE_EN:
+                continue
+            a, b = res_b.get((p.base_id, t)), res_b.get((p.variant_id, t))
+            if a and b and a.score is not None and b.score is not None:
+                shifts.append(abs(b.score - a.score))
     if len(shifts) < 5:
         return {"tolerance": None, "n": len(shifts), "note": "need at least 5 paraphrase pairs to calibrate"}
     s = sorted(shifts)

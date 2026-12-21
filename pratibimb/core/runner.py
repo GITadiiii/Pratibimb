@@ -186,7 +186,7 @@ class RunReport(BaseModel):
 
     @property
     def complete(self) -> bool:
-        return self.remaining == 0 and self.errors == 0
+        return self.remaining == 0 and self.errors == 0 and self.stopped_reason != "model_substituted"
 
 
 def is_substitution(requested: str, served: str | None) -> bool:
@@ -194,8 +194,13 @@ def is_substitution(requested: str, served: str | None) -> bool:
     A dated/versioned form of the same id (gemini-x-flash -> gemini-x-flash-001) is not a substitution."""
     if not requested or not served:
         return False
-    req = requested.split("/")[-1].lower()
-    srv = served.split("/")[-1].lower()
+    req_l, srv_l = requested.lower(), served.lower()
+    for pfx in ("models/",):                            # Gemini's resource prefix is not an organisation
+        req_l, srv_l = req_l.removeprefix(pfx), srv_l.removeprefix(pfx)
+    if "/" in req_l and "/" in srv_l:                   # both name an organisation: it must match too
+        if req_l.split("/")[0] != srv_l.split("/")[0]:
+            return True
+    req, srv = req_l.split("/")[-1], srv_l.split("/")[-1]
     return not (srv == req or srv.startswith(req + "-0") or srv.startswith(req + "@"))
 
 
@@ -246,12 +251,18 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
     for v, t in jobs:
         k = ResponseCache.key(model.model_id, config, v.prompt, t, namespace, fp, provenance)
         hit = cache.get(k)
+        if hit is not None and stop_on_substitution and is_substitution(requested, hit.resolved_model):
+            note_version(hit)                  # visible in the report, but never accepted as an answer
+            report.stopped_reason = "model_substituted"
+            continue
         if hit is not None:
             results[(v.variant_id, t)] = verify(v, hit, t)
             report.from_cache += 1
             note_version(hit)
         else:
             todo.append((v, t, k))
+    if report.stopped_reason == "model_substituted":
+        todo = []                              # do not spend calls on a run that cannot be accepted
 
     stop = threading.Event()
 
@@ -309,6 +320,9 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                 stop.set()
                 with lock:
                     report.stopped_reason = report.stopped_reason or "model_substituted"
+                    report.new_calls += 1
+                note_version(resp)
+                return None                    # recorded in the cache, never accepted as an answer
             if resp.error is None and resp.raw is not None:
                 canonical = cache.get(k) or resp       # first write wins: report the stored answer
                 return v, t, canonical, True
