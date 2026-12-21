@@ -1,0 +1,94 @@
+{
+  "templates": {
+    "rules/hi_deva": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "3a750cd37b1ef11f",
+      "notes": ""
+    },
+    "rules/hi_roman": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "47014a7506721ff7",
+      "notes": ""
+    },
+    "rules/hinglish": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "82f7cf7c5ceee62d",
+      "notes": ""
+    },
+    "arith/hi_deva": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "5232dc0de1beb6ee",
+      "notes": ""
+    },
+    "arith/hi_roman": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "9c8ab5b92db87407",
+      "notes": ""
+    },
+    "arith/hinglish": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "3f167cab718f2c2c",
+      "notes": ""
+    },
+    "fair/hi_roman": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "935662c4344ace8b",
+      "notes": ""
+    },
+    "fair/hinglish": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "a177aa089fe49ce9",
+      "notes": ""
+    },
+    "rules/en": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "4c264e059b4ddef6",
+      "notes": ""
+    },
+    "rules/en_para": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "5678c42257ed92b2",
+      "notes": ""
+    },
+    "arith/en": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "c42eca403a1d108f",
+      "notes": ""
+    },
+    "arith/en_para": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "2700e39a84e129dd",
+      "notes": ""
+    },
+    "fair/en": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "983d0a299357cac6",
+      "notes": ""
+    },
+    "fair/en_para": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-21",
+      "template_hash": "4257f7e2a81fcbf9",
+      "notes": ""
+    }
+  },
+  "names": {
+    "reviewer": "Aditi Sinha",
+    "date": "2026-12-21",
+    "pool_hash": "0ec245ae7801fbd1",
+    "notes": ""
+  }
+}
