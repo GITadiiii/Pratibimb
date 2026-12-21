@@ -284,3 +284,12 @@ def test_cli_rejects_invalid_extra_values():
     for extra in ['{"topP": 2}', '{"topK": NaN}', '{"candidateCount": 3}']:
         with pytest.raises(SystemExit):
             main(["--model", "gemini:fake", "--experiment", "a", "--extra", extra])
+
+
+def test_unknown_model_stops_after_one_request():
+    api = API(lambda i, p: HttpResult(404, {}, '{"error": {"code": 404, "message": "models/x is not found"}}'))
+    exp = build_experiment_a(generate_arith(5, seed=8), include_extra_ops=False)
+    cache = ResponseCache()
+    _, rep = run_with_report(exp, gem(api), cache=cache)
+    assert api.count == 1 and rep.stopped_reason == "model_not_found"
+    assert cache.db.execute("SELECT stop_reason FROM errors").fetchall() == [("model_not_found",)]

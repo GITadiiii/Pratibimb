@@ -173,7 +173,7 @@ class RunReport(BaseModel):
     errors: int = 0
     remaining: int = 0
     http_attempts: int = 0                # every HTTP request sent, retries included
-    stopped_reason: str | None = None     # "quota" | "daily_cap" | "run_budget" | "auth" | None
+    stopped_reason: str | None = None     # quota | daily_cap | run_budget | auth | model_not_found | None
     resolved_models: list[str] = []       # every provider-reported model id behind these results (cache too);
                                           # "<unknown>" is listed when some answers carried no model id
     mixed_versions: bool = False          # more than one model id, or known and unknown ids mixed
@@ -197,7 +197,7 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                     namespace: str = "default", concurrency: int = 1, daily_cap: int | None = None,
                     max_http_attempts: int | None = None, provenance: str = "",
                     claim_wait: float = 900.0) -> tuple[dict[tuple[str, int], Verified], RunReport]:
-    from .adapters import AuthError, DailyCapReached, QuotaExhausted   # local import
+    from .adapters import AuthError, DailyCapReached, ModelNotFound, QuotaExhausted   # local import
 
     config = config or GenConfig()
     cache = cache or ResponseCache()
@@ -280,9 +280,9 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                 else:
                     guard()                    # mocks: one attempt per job
                     resp = model.generate(v.prompt, config, variant=v, trial_id=t)
-            except (DailyCapReached, QuotaExhausted, AuthError) as e:
+            except (DailyCapReached, QuotaExhausted, AuthError, ModelNotFound) as e:
                 reason = {DailyCapReached: report.stopped_reason or "daily_cap", QuotaExhausted: "quota",
-                          AuthError: "auth"}[type(e)]
+                          AuthError: "auth", ModelNotFound: "model_not_found"}[type(e)]
                 stop.set()
                 with lock:
                     report.stopped_reason = report.stopped_reason or reason

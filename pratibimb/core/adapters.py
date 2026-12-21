@@ -43,6 +43,10 @@ class AuthError(RuntimeError):
     """401/403: the key is wrong or lacks access. Stop the whole run at once (circuit breaker)."""
 
 
+class ModelNotFound(RuntimeError):
+    """404: the model id does not exist for this key. Stop the whole run at once."""
+
+
 # ---------------------------------------------------------------- environment
 def load_env(path: str | Path = ".env") -> dict[str, str]:
     """Minimal .env reader (KEY=VALUE lines). Values are put into os.environ if not already set."""
@@ -199,6 +203,8 @@ class _HttpAdapter:
             last_err = f"HTTP {r.status}: {r.body[:300]}"
             if r.status in (401, 403):
                 raise AuthError(f"{self.model_id}: {last_err}")
+            if r.status == 404:
+                raise ModelNotFound(f"{self.model_id}: {last_err}")
             if r.status == 429 and _is_daily_quota(r.body):
                 raise QuotaExhausted(f"{self.model_id}: {last_err}")
             retryable = r.status in (0, 408, 429, 500, 502, 503, 504)

@@ -219,8 +219,17 @@ def main(argv=None) -> int:
     if rep.mixed_versions:
         print(f"WARNING: results come from several reported model versions {rep.version_counts} "
               "(<unknown> = provider sent no model id); do not report them as one benchmark.")
+    hints = {"auth": "the API key is wrong or lacks access: check .env",
+             "model_not_found": "this model id does not exist for your key: copy it exactly from the model list",
+             "quota": "the provider's daily quota is used up: rerun the same command tomorrow to resume",
+             "run_budget": "the smoke-test attempt limit was reached (retries count too): rerun to continue",
+             "daily_cap": "your --daily-cap was reached: rerun later to resume"}
     if rep.stopped_reason:
-        print(f"STOPPED ({rep.stopped_reason}): {rep.remaining} jobs left. Rerun the same command later to resume.")
+        print(f"STOPPED ({rep.stopped_reason}): {hints.get(rep.stopped_reason, '')}. {rep.remaining} jobs left; "
+              "rerunning the same command resumes without repeating answered prompts.")
+    if rep.errors:
+        print(f"{rep.errors} request(s) failed after retries (see the errors table in {args.cache}); "
+              "they are retried on the next run.")
     summary = {"mode": args.mode, "report": rep.model_dump(), "coverage": coverage(res)}
     if args.trials > 1:
         summary["repeat_noise"] = repeat_metrics(exp, res, args.trials)
