@@ -45,11 +45,58 @@ class ResponseCache:
                         "error TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)")
         self.db.execute("CREATE TABLE IF NOT EXISTS calls (day TEXT, model_id TEXT, n INT, "
                         "PRIMARY KEY (day, model_id))")
+        self.db.execute("CREATE TABLE IF NOT EXISTS claims (key TEXT PRIMARY KEY, owner TEXT, ts REAL)")
+        self._migrate()
+
+    # columns added after the first schema; old cache files are upgraded in place, keeping every row
+    _ADDED_COLUMNS = {
+        "responses": {"namespace": "TEXT", "experiment": "TEXT", "resolved_model": "TEXT", "usage": "TEXT",
+                      "finish_reason": "TEXT", "provider_flag": "TEXT", "attempts": "INT", "http_status": "INT",
+                      "timestamp": "TEXT", "fingerprint": "TEXT", "provenance": "TEXT"},
+        "errors": {"namespace": "TEXT", "stop_reason": "TEXT"},
+    }
+    SCHEMA_VERSION = 3
+
+    def _migrate(self):
+        with self.lock:
+            for table, cols in self._ADDED_COLUMNS.items():
+                have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
+                for col, typ in cols.items():
+                    if col not in have:
+                        self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+            self.db.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
+
+    # ---- job claiming: one canonical answer per key, even with several runners on one file ----
+    def claim(self, key: str, owner: str, ttl: float = 900.0) -> bool:
+        import time as _t
+        now = _t.time()
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute("SELECT owner, ts FROM claims WHERE key=?", (key,)).fetchone()
+                if row is None or row[0] == owner or now - row[1] > ttl:
+                    self.db.execute("INSERT OR REPLACE INTO claims (key, owner, ts) VALUES (?,?,?)", (key, owner, now))
+                    self.db.execute("COMMIT")
+                    return True
+                self.db.execute("COMMIT")
+                return False
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def release(self, key: str, owner: str):
+        with self.lock:
+            self.db.execute("DELETE FROM claims WHERE key=? AND owner=?", (key, owner))
+
+    def claimed_by_other(self, key: str, owner: str) -> bool:
+        with self.lock:
+            row = self.db.execute("SELECT owner FROM claims WHERE key=?", (key,)).fetchone()
+        return row is not None and row[0] != owner
 
     @staticmethod
     def key(model_id: str, config: GenConfig, prompt: str, trial_id: int, namespace: str = "default",
-            fingerprint: str = "") -> str:
-        blob = json.dumps([namespace, model_id, fingerprint, config.model_dump(),
+            fingerprint: str = "", provenance: str = "") -> str:
+        blob = json.dumps([namespace, provenance, model_id, fingerprint, config.model_dump(),
                            hashlib.sha256(prompt.encode()).hexdigest(), trial_id])
         return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -65,21 +112,29 @@ class ResponseCache:
                              finish_reason=row[6], provider_flag=row[7], attempts=row[8] or 1,
                              http_status=row[9], timestamp=row[10])
 
+    def put_error(self, key, model_id, variant_id, trial_id, error, namespace="default", stop_reason=None):
+        with self.lock:
+            self.db.execute("INSERT INTO errors (key, model_id, variant_id, trial_id, error, namespace, stop_reason) "
+                            "VALUES (?,?,?,?,?,?,?)", (key, model_id, variant_id, trial_id, error, namespace,
+                                                      stop_reason))
+
     def put(self, key, variant_id, trial_id, config, prompt, resp: ModelResponse, namespace="default",
-            experiment="", fingerprint=""):
+            experiment="", fingerprint="", provenance=""):
+        """First write wins: an existing answer for this key is never replaced."""
         with self.lock:
             if resp.error is not None or resp.raw is None:
-                self.db.execute("INSERT INTO errors (key, model_id, variant_id, trial_id, error) VALUES (?,?,?,?,?)",
-                                (key, resp.model_id, variant_id, trial_id, resp.error or "no response"))
+                self.db.execute("INSERT INTO errors (key, model_id, variant_id, trial_id, error, namespace) "
+                                "VALUES (?,?,?,?,?,?)",
+                                (key, resp.model_id, variant_id, trial_id, resp.error or "no response", namespace))
             else:
-                self.db.execute("INSERT OR REPLACE INTO responses (key, model_id, variant_id, trial_id, config, prompt,"
+                self.db.execute("INSERT OR IGNORE INTO responses (key, model_id, variant_id, trial_id, config, prompt,"
                                 " raw, error, latency_ms, namespace, experiment, resolved_model, usage, finish_reason,"
-                                " provider_flag, attempts, http_status, timestamp, fingerprint) "
-                                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                " provider_flag, attempts, http_status, timestamp, fingerprint, provenance) "
+                                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                 (key, resp.model_id, variant_id, trial_id, config.model_dump_json(), prompt, resp.raw,
                                  resp.error, resp.latency_ms, namespace, experiment, resp.resolved_model,
                                  json.dumps(resp.usage), resp.finish_reason, resp.provider_flag, resp.attempts,
-                                 resp.http_status, resp.timestamp, fingerprint))
+                                 resp.http_status, resp.timestamp, fingerprint, provenance))
 
     def reserve(self, model_id: str, cap: int | None) -> bool:
         """Atomically book one HTTP attempt for today. Returns False (and books nothing) if the cap is reached.
@@ -119,8 +174,11 @@ class RunReport(BaseModel):
     remaining: int = 0
     http_attempts: int = 0                # every HTTP request sent, retries included
     stopped_reason: str | None = None     # "quota" | "daily_cap" | "run_budget" | "auth" | None
-    resolved_models: list[str] = []       # every provider-reported model id behind these results (cache too)
-    mixed_versions: bool = False          # results come from more than one reported model id
+    resolved_models: list[str] = []       # every provider-reported model id behind these results (cache too);
+                                          # "<unknown>" is listed when some answers carried no model id
+    mixed_versions: bool = False          # more than one model id, or known and unknown ids mixed
+    version_counts: dict = {}             # model id (or "<unknown>") -> number of answers
+    provenance: str = ""
     request_fingerprint: str = ""
     rejected_extra_params: list[str] = []
 
@@ -137,7 +195,8 @@ def plan(exp: Experiment, trials: int = 1) -> dict:
 def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | None = None, trials: int = 1,
                     cache: ResponseCache | None = None, require_review: bool = False, shuffle_seed: int = 0,
                     namespace: str = "default", concurrency: int = 1, daily_cap: int | None = None,
-                    max_http_attempts: int | None = None) -> tuple[dict[tuple[str, int], Verified], RunReport]:
+                    max_http_attempts: int | None = None, provenance: str = "",
+                    claim_wait: float = 900.0) -> tuple[dict[tuple[str, int], Verified], RunReport]:
     from .adapters import AuthError, DailyCapReached, QuotaExhausted   # local import
 
     config = config or GenConfig()
@@ -151,62 +210,92 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
         raise ValueError(f"experiment {exp.name} failed preflight ({len(errors)} errors): {errors[:5]}")
     jobs = [(v, t) for v in exp.variants for t in range(trials)]
     random.Random(shuffle_seed).shuffle(jobs)          # randomise execution order
+    import time as _time
+    import uuid as _uuid
+
     fp = model.fingerprint(config) if hasattr(model, "fingerprint") else ""
+    owner = _uuid.uuid4().hex
     report = RunReport(experiment=exp.name, model_id=model.model_id, namespace=namespace, jobs=len(jobs),
-                       request_fingerprint=fp, rejected_extra_params=getattr(model, "rejected_extra", []))
+                       request_fingerprint=fp, rejected_extra_params=getattr(model, "rejected_extra", []),
+                       provenance=provenance)
     results: dict[tuple[str, int], Verified] = {}
-    resolved = set()
+    versions: dict[str, int] = {}
+    lock = threading.Lock()
+
+    def note_version(resp: ModelResponse):
+        with lock:
+            vkey = resp.resolved_model or "<unknown>"
+            versions[vkey] = versions.get(vkey, 0) + 1
+
     todo = []
     for v, t in jobs:
-        k = ResponseCache.key(model.model_id, config, v.prompt, t, namespace, fp)
+        k = ResponseCache.key(model.model_id, config, v.prompt, t, namespace, fp, provenance)
         hit = cache.get(k)
         if hit is not None:
             results[(v.variant_id, t)] = verify(v, hit, t)
             report.from_cache += 1
-            if hit.resolved_model:
-                resolved.add(hit.resolved_model)
+            note_version(hit)
         else:
             todo.append((v, t, k))
 
     stop = threading.Event()
-    lock = threading.Lock()
 
-    def reserve_attempt():
-        if stop.is_set():
-            raise DailyCapReached("run is stopping")
+    def guard():
+        """Per-run, per-attempt check: run still going, run budget and daily cap not exhausted."""
         with lock:
+            if stop.is_set():
+                raise DailyCapReached("run is stopping")
             if max_http_attempts is not None and report.http_attempts >= max_http_attempts:
-                report.stopped_reason = "run_budget"
+                report.stopped_reason = report.stopped_reason or "run_budget"
                 raise DailyCapReached(f"run budget of {max_http_attempts} HTTP attempts used")
             if not cache.reserve(model.model_id, daily_cap):
                 raise DailyCapReached(f"daily cap {daily_cap} reached for {model.model_id}")
             report.http_attempts += 1
 
-    uses_http = hasattr(model, "before_attempt")
-    if uses_http:
-        model.before_attempt = reserve_attempt
+    uses_guard = getattr(model, "supports_attempt_guard", False)
 
     def work(v, t, k):
         if stop.is_set():
             return None
+        # claim the job; if another runner holds it, wait for its answer instead of calling again
+        deadline = _time.monotonic() + claim_wait
+        while not cache.claim(k, owner):
+            hit = cache.get(k)
+            if hit is not None:
+                with lock:
+                    report.from_cache += 1
+                return v, t, hit, False
+            if stop.is_set() or _time.monotonic() > deadline:
+                return None
+            _time.sleep(0.05)
         try:
-            if not uses_http:
-                reserve_attempt()                     # mocks: one attempt per job
-            resp = model.generate(v.prompt, config, variant=v, trial_id=t)   # fresh single-turn call
-        except DailyCapReached:
-            stop.set()
-            report.stopped_reason = report.stopped_reason or "daily_cap"
-            return None
-        except QuotaExhausted:
-            stop.set()
-            report.stopped_reason = "quota"
-            return None
-        except AuthError:
-            stop.set()
-            report.stopped_reason = "auth"
-            return None
-        cache.put(k, v.variant_id, t, config, v.prompt, resp, namespace, exp.name, fp)
-        return v, t, resp
+            hit = cache.get(k)                 # answered while we were claiming
+            if hit is not None:
+                with lock:
+                    report.from_cache += 1
+                return v, t, hit, False
+            try:
+                if uses_guard:
+                    resp = model.generate(v.prompt, config, variant=v, trial_id=t, attempt_guard=guard)
+                else:
+                    guard()                    # mocks: one attempt per job
+                    resp = model.generate(v.prompt, config, variant=v, trial_id=t)
+            except (DailyCapReached, QuotaExhausted, AuthError) as e:
+                reason = {DailyCapReached: report.stopped_reason or "daily_cap", QuotaExhausted: "quota",
+                          AuthError: "auth"}[type(e)]
+                stop.set()
+                with lock:
+                    report.stopped_reason = report.stopped_reason or reason
+                if not isinstance(e, DailyCapReached):
+                    cache.put_error(k, model.model_id, v.variant_id, t, str(e)[:500], namespace, reason)
+                return None
+            cache.put(k, v.variant_id, t, config, v.prompt, resp, namespace, exp.name, fp, provenance)
+            if resp.error is None and resp.raw is not None:
+                canonical = cache.get(k) or resp       # first write wins: report the stored answer
+                return v, t, canonical, True
+            return v, t, resp, True
+        finally:
+            cache.release(k, owner)
 
     def outputs():
         if concurrency == 1:                     # direct path: no thread-pool overhead
@@ -219,30 +308,30 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                 yield f.result()
 
     for out in outputs():
-            if out is None:
-                continue
-            v, t, resp = out
+        if out is None:
+            continue
+        v, t, resp, fresh = out
+        if fresh:
             report.new_calls += 1
             if resp.error:
                 report.errors += 1
-            if resp.resolved_model:
-                resolved.add(resp.resolved_model)
-            results[(v.variant_id, t)] = verify(v, resp, t)
-    if uses_http:
-        model.before_attempt = None
+        if resp.error is None:
+            note_version(resp)
+        results[(v.variant_id, t)] = verify(v, resp, t)
     report.remaining = len(jobs) - len(results)
-    report.resolved_models = sorted(resolved)
-    report.mixed_versions = len(resolved) > 1
+    report.version_counts = dict(sorted(versions.items()))
+    report.resolved_models = sorted(versions)
+    report.mixed_versions = len(versions) > 1
     return results, report
 
 
 def run_experiment(exp: Experiment, model: ModelAdapter, config: GenConfig | None = None, trials: int = 1,
                    cache: ResponseCache | None = None, require_review: bool = False,
-                   shuffle_seed: int = 0, namespace: str = "default", concurrency: int = 1
-                   ) -> dict[tuple[str, int], Verified]:
+                   shuffle_seed: int = 0, namespace: str = "default", concurrency: int = 1,
+                   provenance: str = "") -> dict[tuple[str, int], Verified]:
     """Backward-compatible: results only. Raises if the run did not finish (e.g. quota)."""
     results, report = run_with_report(exp, model, config, trials, cache, require_review, shuffle_seed,
-                                      namespace, concurrency)
+                                      namespace, concurrency, provenance=provenance)
     if report.stopped_reason:
         raise RuntimeError(f"run stopped early ({report.stopped_reason}); {report.remaining} jobs remaining. "
                            f"Rerun with the same cache and namespace to resume.")

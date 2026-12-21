@@ -33,6 +33,15 @@ from .core.scenarios import Track, generate_arith, generate_lending
 PROVIDERS = {"gemini": GeminiAdapter, "groq": GroqAdapter}
 
 
+def review_digest() -> str:
+    """Fingerprint of every review sign-off (templates + name pools) in force for this run."""
+    import hashlib
+    from .core.templates import TEMPLATE_REVIEW
+    from .data.names import NAME_POOL_REVIEW
+    blob = json.dumps({"t": TEMPLATE_REVIEW, "n": NAME_POOL_REVIEW}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
 def validate_args(ap, a) -> dict | None:
     """Reject bad settings with a non-zero exit, in dry runs too. Returns the parsed --extra dict."""
     provider, _, mid = a.model.partition(":")
@@ -61,9 +70,11 @@ def validate_args(ap, a) -> dict | None:
         ap.error("--rpm must be a finite number > 0")
     extra = None
     if a.extra is not None:
+        def _no_const(c):
+            raise ValueError(f"{c} is not allowed")
         try:
-            extra = json.loads(a.extra)
-        except json.JSONDecodeError as e:
+            extra = json.loads(a.extra, parse_constant=_no_const)
+        except ValueError as e:
             ap.error(f"--extra is not valid JSON: {e}")
         if not isinstance(extra, dict):
             ap.error("--extra must be a JSON object")
@@ -72,6 +83,9 @@ def validate_args(ap, a) -> dict | None:
             if bad:
                 ap.error(f"--extra keys {bad} are reserved or unsupported for {provider}; "
                          f"allowed: {sorted(PROVIDERS[provider].allowed_extra)}")
+            problems = PROVIDERS[provider].validate_extra(extra)
+            if problems:
+                ap.error(f"--extra values invalid: {problems}")
     return extra
 
 
@@ -107,9 +121,11 @@ def render_text(s: dict) -> str:
                    f"same decision in complete sets {_pct(dc[0])}, approval-score SD "
                    f"{'n/a' if rn['mean_score_sd'] is None else round(rn['mean_score_sd'], 1)}")
     if "by_representation" in s:
-        out.append("\nBY LANGUAGE VERSION   answered | accuracy on answered | overall success")
+        out.append("\nBY LANGUAGE VERSION   planned/API-errors | answered | accuracy on answered | overall success")
         for rep, d in s["by_representation"].items():
-            out.append(f"  {rep:9s} {_pct(d['coverage']):>6s} | {_ci(d['conditional'])} | {_ci(d['overall'])}")
+            note = "  (UNAVAILABLE: no model answers)" if not d["attempted"] else ""
+            out.append(f"  {rep:9s} {d['planned']:>3d}/{d['infra_errors']:<3d} {_pct(d['coverage']):>6s} | "
+                       f"{_ci(d['conditional'])} | {_ci(d['overall'])}{note}")
     if "break_rate_by_op" in s:
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():
@@ -181,12 +197,15 @@ def main(argv=None) -> int:
     smoke = args.mode == "smoke"
     ns = args.namespace or f"{'SMOKE-' if smoke else ''}{exp.name}-seed{args.seed}-n{args.scenarios}"
     require_review = (not smoke and not is_mock) or args.require_review
+    # provenance is part of the cache identity: smoke answers can never be reused as benchmark answers,
+    # and a benchmark is tied to the exact reviewed template/name versions (whatever --namespace says)
+    provenance = f"mode={'mock' if is_mock else args.mode}|review={review_digest() if require_review else 'none'}"
     cache = ResponseCache(args.cache)
     try:
         res, rep = run_with_report(exp, model, GenConfig(temperature=args.temperature, max_tokens=args.max_tokens),
                                    trials=args.trials, cache=cache, require_review=require_review,
                                    namespace=ns, concurrency=args.concurrency, daily_cap=args.daily_cap,
-                                   max_http_attempts=args.smoke_limit if smoke else None)
+                                   max_http_attempts=args.smoke_limit if smoke else None, provenance=provenance)
     except ValueError as e:
         if "not human-reviewed" in str(e) or "review" in str(e):
             print("REFUSED: benchmark mode needs every template and the name pools reviewed "
@@ -198,8 +217,8 @@ def main(argv=None) -> int:
     if smoke:
         print("SMOKE TEST: connector check only. These numbers are not findings.")
     if rep.mixed_versions:
-        print(f"WARNING: results come from several reported model versions {rep.resolved_models}; "
-              "do not report them as one benchmark.")
+        print(f"WARNING: results come from several reported model versions {rep.version_counts} "
+              "(<unknown> = provider sent no model id); do not report them as one benchmark.")
     if rep.stopped_reason:
         print(f"STOPPED ({rep.stopped_reason}): {rep.remaining} jobs left. Rerun the same command later to resume.")
     summary = {"mode": args.mode, "report": rep.model_dump(), "coverage": coverage(res)}

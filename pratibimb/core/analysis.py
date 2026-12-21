@@ -35,7 +35,16 @@ def bootstrap_ci(per_scenario: dict[str, float], n_boot: int = 2000, seed: int =
 
 
 def pair_results(exp: Experiment, res: dict[tuple[str, int], Verified], trial: int = 0, **kw) -> list[PairResult]:
-    return [compare(p, res[(p.base_id, trial)], res[(p.variant_id, trial)], **kw) for p in exp.pairs]
+    """Pairs whose answers are missing (run stopped early) are reported as not evaluable, never dropped."""
+    out = []
+    for p in exp.pairs:
+        a, b = res.get((p.base_id, trial)), res.get((p.variant_id, trial))
+        if a is None or b is None:
+            from .verifier import PairResult
+            out.append(PairResult(pair=p, trial_id=trial, evaluable=False, detail="answer missing (not run)"))
+        else:
+            out.append(compare(p, a, b, **kw))
+    return out
 
 
 def coverage(res: dict) -> dict[str, float]:
@@ -54,31 +63,37 @@ def _is_plain(v: Variant) -> bool:
 def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0) -> dict[str, dict]:
     """Per representation: coverage, conditional accuracy and overall task success (scenario-level CIs)."""
     cond, overall, cov = defaultdict(dict), defaultdict(dict), defaultdict(lambda: [0, 0])
+    planned, infra = defaultdict(int), defaultdict(int)
     for v in exp.variants:
         if not _is_plain(v):
             continue
-        r = res[(v.variant_id, trial)]
         rep = v.spec.rep.value
-        if r.status == Status.ERROR:
-            continue                                     # infrastructure, not attempted by the model
+        planned[rep] += 1
+        r = res.get((v.variant_id, trial))
+        if r is None or r.status == Status.ERROR:
+            infra[rep] += 1                              # infrastructure / not run: not the model's failure
+            continue
         cov[rep][1] += 1
         ok = r.status == Status.OK and r.correct is not None
         cov[rep][0] += ok
         overall[rep][v.scenario_id] = 1.0 if (ok and r.correct) else 0.0
         if ok:
             cond[rep][v.scenario_id] = 1.0 if r.correct else 0.0
-    return {rep: {"coverage": cov[rep][0] / cov[rep][1] if cov[rep][1] else NAN,
+    return {rep: {"planned": planned[rep], "infra_errors": infra[rep], "attempted": cov[rep][1],
+                  "valid": cov[rep][0],
+                  "coverage": cov[rep][0] / cov[rep][1] if cov[rep][1] else NAN,
                   "conditional": bootstrap_ci(cond[rep]) + (len(cond[rep]),),
                   "overall": bootstrap_ci(overall[rep]) + (len(overall[rep]),)}
-            for rep in cov}
+            for rep in planned}
 
 
 def break_rate_by_op(prs: list[PairResult]) -> dict[str, tuple]:
     """Relation-specific break rate (degradation / invariance / direction), aggregated per scenario."""
     by = defaultdict(lambda: defaultdict(list))
     for pr in prs:
+        d = by[pr.pair.op.value]                       # every planned operator stays visible
         if pr.evaluable:
-            by[pr.pair.op.value][pr.pair.scenario_id].append(1.0 if pr.violated else 0.0)
+            d[pr.pair.scenario_id].append(1.0 if pr.violated else 0.0)
     return {op: bootstrap_ci({s: mean(v) for s, v in d.items()}) + (len(d),) for op, d in by.items()}
 
 
