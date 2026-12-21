@@ -211,3 +211,19 @@ def test_review_sign_and_export(tmp_path, monkeypatch):
     review.export(str(tmp_path / "packet.md"))
     text = (tmp_path / "packet.md").read_text(encoding="utf-8")
     assert "rules/hi_roman" in text and "Fatima Shaikh" in text
+
+
+def test_reviews_file_is_well_formed():
+    """The committed sign-off file (if any) must name a reviewer, a date and a fingerprint for each entry."""
+    import json
+    from pathlib import Path
+    import pratibimb
+    f = Path(pratibimb.__file__).parent / "data" / "reviews.json"
+    if not f.exists():
+        return
+    data = json.loads(f.read_text(encoding="utf-8"))
+    for key, rec in data.get("templates", {}).items():
+        assert rec.get("reviewer", "").strip() and rec.get("date") and len(rec.get("template_hash", "")) == 16, key
+    if data.get("names"):
+        n = data["names"]
+        assert n.get("reviewer", "").strip() and n.get("date") and len(n.get("pool_hash", "")) == 16
