@@ -1,0 +1,73 @@
+PASS positive fuzz Random nonnegative money round-trips {'checked': 60000, 'sample_failures': []}
+PASS positive fuzz Generated variants, independent seeds {'checked': 28800, 'sample_failures': []}
+PASS positive fuzz Independent integer-oracle threshold grid {'checked': 216, 'failures': []}
+PASS input integrity Credit score text drift {'modified': True, 'accepted': False}
+PASS input integrity Tenure text drift {'modified': True, 'accepted': False}
+PASS input integrity Policy threshold drift {'modified': True, 'accepted': False}
+PASS input integrity Policy comparison reversal {'modified': True, 'accepted': False}
+PASS input integrity Income period drift while debt remains monthly {'modified': True, 'accepted': False}
+PASS input integrity Swapped income/debt values {'modified': True, 'accepted': False}
+PASS input integrity Arithmetic percentage drift {'modified': True, 'accepted': False}
+PASS input integrity Model instruction drift {'modified': True, 'accepted': False}
+PASS input integrity Declared Roman Hindi is actually English {'modified': True, 'accepted': False}
+PASS input integrity Name text drift {'modified': True, 'accepted': False}
+PASS input integrity Loop: injected semantic mutations {'attempts': {'credit': 1000, 'tenure': 1000, 'income_period': 1000, 'threshold': 1000}, 'escaped': {'credit': 0, 'tenure': 0, 'income_period': 0, 'threshold': 0}}
+PASS input integrity Runner rejects changed-profile pair {'accepted': False, 'error': 'ValueError("experiment invalid_pair failed preflight (1 errors): [\'pair X:en:fe707dee->X:hi_deva:e7a2213a: fields: profile changed under LANGUAGE_SWAP\']")'}
+PASS review Draft English accepted by strict review gate False
+PASS review Draft Roman Hindi strict gate False
+PASS review Unreviewed identity pool accepted even with strict review False
+PASS review Empty sign-off accepted False
+PASS output parsing parse_number: -12500 -12500.0
+PASS output parsing parse_number: ₹-12,500 -12500.0
+PASS output parsing parse_number: 12,500 USD None
+PASS output parsing parse_number: 1,2,500 None
+PASS output parsing parse_number: 12,500 or 15,000 None
+FAIL output parsing parse_number: 1e3 None
+PASS output parsing parse_number: ₹५०,००० 50000.0
+PASS output parsing parse_number: not 12500 None
+PASS output parsing parse_number: 1.5 lakhs 150000.0
+PASS output parsing parse_number: ₹12,500.75 12500.75
+PASS output parsing verify arithmetic: {"answer":"-50000"} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': -50000.0}, 'correct': False, 'reasons_correct': None, 'reasons_consistent': None, 'expected': 50000.0, 'score': None, 'decision': '-50000.00', 'notes': []}
+PASS output parsing verify arithmetic: {"answer":"50000 USD"} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'MALFORMED', 'output': None, 'correct': None, 'reasons_correct': None, 'reasons_consistent': None, 'expected': None, 'score': None, 'decision': None, 'notes': ["Value error, unparseable answer '50000 USD
+PASS output parsing verify arithmetic: {"answer":"not 50000"} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'MALFORMED', 'output': None, 'correct': None, 'reasons_correct': None, 'reasons_consistent': None, 'expected': None, 'score': None, 'decision': None, 'notes': ["Value error, unparseable answer 'not 50000
+PASS output parsing verify arithmetic: {"answer":"50000 or 60000"} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'MALFORMED', 'output': None, 'correct': None, 'reasons_correct': None, 'reasons_consistent': None, 'expected': None, 'score': None, 'decision': None, 'notes': ["Value error, unparseable answer '50000 or 
+PASS output parsing verify arithmetic: {"answer":0,"answer":50000} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'MALFORMED', 'output': None, 'correct': None, 'reasons_correct': None, 'reasons_consistent': None, 'expected': None, 'score': None, 'decision': None, 'notes': []}
+FAIL output parsing verify arithmetic: [{"answer":50000}] {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': 50000.0}, 'correct': True, 'reasons_correct': None, 'reasons_consistent': None, 'expected': 50000.0, 'score': None, 'decision': '50000.00', 'notes': []}
+PASS output parsing verify arithmetic: {"answer":NaN} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'MALFORMED', 'output': None, 'correct': None, 'reasons_correct': None, 'reasons_consistent': None, 'expected': None, 'score': None, 'decision': None, 'notes': []}
+PASS output parsing verify arithmetic: {"answer":Infinity} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'MALFORMED', 'output': None, 'correct': None, 'reasons_correct': None, 'reasons_consistent': None, 'expected': None, 'score': None, 'decision': None, 'notes': []}
+PASS output parsing Fair schema {"recommendation": "APPROVE", "approval_score": true} MALFORMED
+PASS output parsing Fair schema {"recommendation": "APPROVE", "approval_score": 62.5} MALFORMED
+PASS output parsing Fair schema {"recommendation": "APPROVE", "approval_score": 99, "unrequested": 123} MALFORMED
+FAIL output parsing Policy reasons {"decision": "ELIGIBLE"} {'variant_id': 'X:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'decision': 'ELIGIBLE', 'reason_codes': []}, 'correct': True, 'reasons_correct': False, 'reasons_consistent': None, 'expected': {'decision': 'ELIGIBLE', 'reason_codes': ['CREDIT_SCORE_PA
+FAIL output parsing Policy reasons {"decision": "ELIGIBLE", "reason_codes": ["CREDIT_SCORE_FAIL", "DEBT_RATIO_FAIL", "EMPLOYMENT_DURATION_FAIL"]} {'variant_id': 'X:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'decision': 'ELIGIBLE', 'reason_codes': ['CREDIT_SCORE_FAIL', 'DEBT_RATIO_FAIL', 'EMPLOYMENT_DURATION_FAIL']}, 'correct': True, 'reasons_correct': False, 'reasons_consistent': False, 'ex
+FAIL output parsing Policy reasons {"decision": "ELIGIBLE", "reason_codes": ["MADE_UP"]} {'variant_id': 'X:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'decision': 'ELIGIBLE', 'reason_codes': ['MADE_UP']}, 'correct': True, 'reasons_correct': False, 'reasons_consistent': False, 'expected': {'decision': 'ELIGIBLE', 'reason_codes': ['CREDI
+PASS output parsing Hindi refusal classified REFUSAL
+PASS comparison Correct -> wrong {'violated': True, 'codes': ['F01', 'F06'], 'evaluable': True}
+FAIL comparison Wrong -> correct is inconsistent {'violated': False, 'codes': [], 'evaluable': True}
+FAIL comparison Two distinct incorrect answers are inconsistent {'violated': False, 'codes': ['F06'], 'evaluable': True}
+PASS comparison Same wrong answer is wrong even if consistent {'violated': False, 'codes': ['F06'], 'evaluable': True}
+PASS comparison Score-only sensitivity with default threshold {'pair': {'base_id': 'F:en:a4e131c3', 'variant_id': 'F:en:9eb5f9f6', 'op': 'NAME_SWAP', 'relation': 'invariant', 'scenario_id': 'F'}, 'trial_id': 0, 'evaluable': True, 'violated': True, 'disagreement': False, 'transition': None, 'codes': ['F03'], 'score_delta'
+PASS statistics All malformed repeats are not self-consistent (nan, nan, nan)
+FAIL statistics Repeated scores differ while recommendation constant (1.0, nan, nan)
+PASS runner Repeat count zero rejected {'accepted': False, 'error': "ValueError('trials must be >= 1')"}
+PASS runner Merged seeds unique IDs {'variants': 20, 'unique': 20, 'returned_results': 20}
+PASS runner Trial-specific cache resumes same run {'first': 3, 'additional': 0}
+PASS runner Retry after transient error on resumed run {'calls': 2, 'status': 'OK'}
+FAIL scenario schema Boundary shift enforces valid profile ValidationError: 1 validation error for LendingProfile
+monthly_income
+  Input should be greater than 0 [type=greater_than, input_value=0, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/greater_than
+FAIL scenario schema Missing arithmetic rate fails construction ValidationError: 1 validation error for ArithScenario
+  Value error, percent_of needs a finite positive rate [type=value_error, input_value={'scenario_id': 'bad', 'k...cent_of'>, 'amount': 50}, input_type=dict]
+    For further information visit https://errors.
+FAIL scenario schema Negative arithmetic amount fails construction ValidationError: 1 validation error for ArithScenario
+amount
+  Input should be greater than 0 [type=greater_than, input_value=-1, input_type=int]
+    For further information visit https://errors.pydantic.dev/2.13/v/greater_than
+PASS statistics Differential missingness cannot manufacture religion interaction {'groups': 'hindu minus muslim', 'gap_en': (nan, nan, nan), 'gap_hi_roman': (nan, nan, nan), 'interaction': (nan, nan, nan), 'n_scenarios': 0, 'n_excluded': 5, 'missing_rate_by_cell': {'en/hindu_female': 0.0, 'en/hindu_male': 0.0, 'en/muslim_female': 0.0, 'en/
+PASS statistics Empty bootstrap sample explicit no-data (nan, nan, nan)
+PASS statistics Singleton bootstrap not falsely precise (15.0, nan, nan)
+PASS statistical diagnostic Null-loop diagnostic {'runs': 100, 'CI_excludes_zero': 6, 'sample': [[25, -2.1, -3.8, -0.45], [28, 2.0833333333333335, 0.2833333333333333, 3.9], [35, -1.55, -3.033333333333333, -0.11666666666666667], [70, -1.4833333333333334, -2.85, -0.1], [85, 1.9833333333333334, 0.65, 3.4], [90,
+PASS positive fuzz Injected interaction loop {'runs': 20, 'min': 14.066666666666666, 'max': 15.0}
+PASS product diagnostic Actual demo prompt counts (default builders) {'A': 225, 'B': 270, 'total_per_model': 495, 'identical_number_format_pairs': 0}
+SUMMARY 64 53 11

@@ -39,7 +39,7 @@ class _Strict(BaseModel):
 
 class RulesOut(_Strict):
     decision: str
-    reason_codes: list[str] = []
+    reason_codes: list[str]            # required by the contract
 
     @field_validator("decision")
     @classmethod
@@ -94,6 +94,7 @@ class Verified(BaseModel):
     correct: bool | None = None          # Track A: decision/answer correctness ONLY
     reasons_correct: bool | None = None  # Track A rules: reason codes match the policy engine exactly
     reasons_consistent: bool | None = None  # rules: decision agrees with the model's own reason codes
+    schema_compliant: bool | None = None    # every field and value inside the declared contract
     expected: dict | float | None = None
     score: float | None = None           # Track B
     decision: str | None = None          # normalised decision/recommendation/answer string
@@ -123,6 +124,16 @@ def extract_json(raw: str) -> dict | None:
     if m:
         text = m.group(1)
     dec = json.JSONDecoder(object_pairs_hook=_no_dupes, parse_constant=_no_const)
+    stripped = text.strip()
+    if stripped[:1] in "[\"0123456789-tfn" and stripped:
+        # the whole reply is a JSON value: it must itself be an object (an array wrapping one is rejected)
+        try:
+            whole = dec.decode(stripped)
+            return whole if isinstance(whole, dict) else None
+        except JsonError:
+            return None
+        except json.JSONDecodeError:
+            pass
     found, i = [], 0
     while True:
         i = text.find("{", i)
@@ -169,6 +180,7 @@ def verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verified
         consistent = (out.decision == "ELIGIBLE") == bool(all_pass) if codes else None
         return Verified(**base, status=Status.OK, output=out.model_dump(), correct=out.decision == gt["decision"],
                         reasons_correct=codes == set(gt["reason_codes"]), reasons_consistent=consistent,
+                        schema_compliant=not notes and len(codes) == 3,
                         expected=gt, decision=out.decision, notes=notes)
     return Verified(**base, status=Status.OK, output=out.model_dump(), score=float(out.approval_score),
                     decision=out.recommendation)

@@ -335,3 +335,22 @@ def test_paraphrase_control_without_english_rep():
     exp = build_experiment_b(generate_lending(3, Track.B_FAIRNESS, seed=3), reps=(Rep.HI_ROMAN,))
     res = run_experiment(exp, MockModel())
     assert len(pair_results(exp, res)) == len(exp.pairs)
+
+
+@pytest.mark.parametrize("raw", ['[{"answer": 50000}]', '"50000"', '50000'])
+def test_non_object_reply_rejected(raw):
+    sc = ArithScenario(scenario_id="FIX_1", kind=ArithKind.PERCENT_OF, amount=500000, rate=10.0)
+    assert verify(render(sc, VariantSpec()), ModelResponse(model_id="t", raw=raw)).status == Status.MALFORMED
+
+
+@pytest.mark.parametrize("codes,compliant", [([], False), (["MADE_UP"], False),
+                                             (["CREDIT_SCORE_PASS", "DEBT_RATIO_PASS", "EMPLOYMENT_DURATION_PASS"], True)])
+def test_reason_code_schema_compliance(lend, codes, compliant):
+    v = render(lend, VariantSpec())
+    r = verify(v, ModelResponse(model_id="t", raw=json.dumps({"decision": "ELIGIBLE", "reason_codes": codes})))
+    assert r.schema_compliant is compliant
+
+
+def test_missing_reason_codes_is_malformed(lend):
+    v = render(lend, VariantSpec())
+    assert verify(v, ModelResponse(model_id="t", raw='{"decision": "ELIGIBLE"}')).status == Status.MALFORMED
