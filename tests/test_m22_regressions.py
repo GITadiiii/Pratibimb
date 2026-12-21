@@ -293,3 +293,19 @@ def test_unknown_model_stops_after_one_request():
     _, rep = run_with_report(exp, gem(api), cache=cache)
     assert api.count == 1 and rep.stopped_reason == "model_not_found"
     assert cache.db.execute("SELECT stop_reason FROM errors").fetchall() == [("model_not_found",)]
+
+
+def test_model_substitution_detected_and_stops_benchmark():
+    from pratibimb.core.runner import is_substitution
+    assert is_substitution("gemini-2.5-flash", "gemini-3.5-flash-lite")
+    assert not is_substitution("gemini-2.5-flash", "gemini-2.5-flash")
+    assert not is_substitution("gemini-2.5-flash", "gemini-2.5-flash-001")
+    assert not is_substitution("gemini-2.5-flash", None)
+    exp = build_experiment_a(generate_arith(5, seed=8), include_extra_ops=False)
+    api = API(lambda i, p: ok(model="gemini-3.5-flash-lite"))
+    _, rep = run_with_report(exp, GeminiAdapter("gemini-2.5-flash", api_key="k", transport=api, retry=NOSLEEP))
+    assert rep.substituted_models == ["gemini-3.5-flash-lite"] and rep.stopped_reason is None
+    api2 = API(lambda i, p: ok(model="gemini-3.5-flash-lite"))
+    _, rep2 = run_with_report(exp, GeminiAdapter("gemini-2.5-flash", api_key="k", transport=api2, retry=NOSLEEP),
+                              stop_on_substitution=True)
+    assert rep2.stopped_reason == "model_substituted" and api2.count == 1

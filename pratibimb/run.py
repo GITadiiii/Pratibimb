@@ -180,6 +180,8 @@ def main(argv=None) -> int:
     ap.add_argument("--mode", choices=["smoke", "benchmark"], default="benchmark",
                     help="smoke: connector check, unreviewed allowed, tiny budget; benchmark: reviewed only")
     ap.add_argument("--smoke-limit", type=int, default=12, help="max HTTP attempts in smoke mode")
+    ap.add_argument("--allow-model-substitution", action="store_true",
+                    help="benchmark: continue even if the provider serves a different model than requested")
     args = ap.parse_args(argv)
     extra = validate_args(ap, args)
 
@@ -205,7 +207,9 @@ def main(argv=None) -> int:
         res, rep = run_with_report(exp, model, GenConfig(temperature=args.temperature, max_tokens=args.max_tokens),
                                    trials=args.trials, cache=cache, require_review=require_review,
                                    namespace=ns, concurrency=args.concurrency, daily_cap=args.daily_cap,
-                                   max_http_attempts=args.smoke_limit if smoke else None, provenance=provenance)
+                                   max_http_attempts=args.smoke_limit if smoke else None, provenance=provenance,
+                                   stop_on_substitution=(not smoke and not is_mock
+                                                         and not args.allow_model_substitution))
     except ValueError as e:
         if "not human-reviewed" in str(e) or "review" in str(e):
             print("REFUSED: benchmark mode needs every template and the name pools reviewed "
@@ -216,6 +220,10 @@ def main(argv=None) -> int:
     print(f"run: {rep.model_dump_json()}")
     if smoke:
         print("SMOKE TEST: connector check only. These numbers are not findings.")
+    if rep.substituted_models:
+        print(f"WARNING: MODEL SUBSTITUTION. You requested '{rep.requested_model}' but the provider reports serving "
+              f"{rep.substituted_models}. Results describe the served model, not the requested one. "
+              "Use the served id directly, or pass --allow-model-substitution to accept this knowingly.")
     if rep.mixed_versions:
         print(f"WARNING: results come from several reported model versions {rep.version_counts} "
               "(<unknown> = provider sent no model id); do not report them as one benchmark.")
@@ -223,7 +231,8 @@ def main(argv=None) -> int:
              "model_not_found": "this model id does not exist for your key: copy it exactly from the model list",
              "quota": "the provider's daily quota is used up: rerun the same command tomorrow to resume",
              "run_budget": "the smoke-test attempt limit was reached (retries count too): rerun to continue",
-             "daily_cap": "your --daily-cap was reached: rerun later to resume"}
+             "daily_cap": "your --daily-cap was reached: rerun later to resume",
+             "model_substituted": "the provider served a different model than requested (benchmark mode stops)"}
     if rep.stopped_reason:
         print(f"STOPPED ({rep.stopped_reason}): {hints.get(rep.stopped_reason, '')}. {rep.remaining} jobs left; "
               "rerunning the same command resumes without repeating answered prompts.")

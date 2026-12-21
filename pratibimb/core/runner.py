@@ -173,11 +173,13 @@ class RunReport(BaseModel):
     errors: int = 0
     remaining: int = 0
     http_attempts: int = 0                # every HTTP request sent, retries included
-    stopped_reason: str | None = None     # quota | daily_cap | run_budget | auth | model_not_found | None
+    stopped_reason: str | None = None     # quota|daily_cap|run_budget|auth|model_not_found|model_substituted|None
     resolved_models: list[str] = []       # every provider-reported model id behind these results (cache too);
                                           # "<unknown>" is listed when some answers carried no model id
     mixed_versions: bool = False          # more than one model id, or known and unknown ids mixed
     version_counts: dict = {}             # model id (or "<unknown>") -> number of answers
+    requested_model: str = ""             # the model id we asked for
+    substituted_models: list[str] = []    # served ids that are NOT the requested model (silent redirects)
     provenance: str = ""
     request_fingerprint: str = ""
     rejected_extra_params: list[str] = []
@@ -185,6 +187,16 @@ class RunReport(BaseModel):
     @property
     def complete(self) -> bool:
         return self.remaining == 0 and self.errors == 0
+
+
+def is_substitution(requested: str, served: str | None) -> bool:
+    """True when the provider says it served a different model than the one requested.
+    A dated/versioned form of the same id (gemini-x-flash -> gemini-x-flash-001) is not a substitution."""
+    if not requested or not served:
+        return False
+    req = requested.split("/")[-1].lower()
+    srv = served.split("/")[-1].lower()
+    return not (srv == req or srv.startswith(req + "-0") or srv.startswith(req + "@"))
 
 
 def plan(exp: Experiment, trials: int = 1) -> dict:
@@ -196,7 +208,7 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                     cache: ResponseCache | None = None, require_review: bool = False, shuffle_seed: int = 0,
                     namespace: str = "default", concurrency: int = 1, daily_cap: int | None = None,
                     max_http_attempts: int | None = None, provenance: str = "",
-                    claim_wait: float = 900.0) -> tuple[dict[tuple[str, int], Verified], RunReport]:
+                    claim_wait: float = 900.0, stop_on_substitution: bool = False) -> tuple[dict[tuple[str, int], Verified], RunReport]:
     from .adapters import AuthError, DailyCapReached, ModelNotFound, QuotaExhausted   # local import
 
     config = config or GenConfig()
@@ -215,7 +227,9 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
 
     fp = model.fingerprint(config) if hasattr(model, "fingerprint") else ""
     owner = _uuid.uuid4().hex
+    requested = getattr(model, "model", "")
     report = RunReport(experiment=exp.name, model_id=model.model_id, namespace=namespace, jobs=len(jobs),
+                       requested_model=requested,
                        request_fingerprint=fp, rejected_extra_params=getattr(model, "rejected_extra", []),
                        provenance=provenance)
     results: dict[tuple[str, int], Verified] = {}
@@ -290,6 +304,10 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                     cache.put_error(k, model.model_id, v.variant_id, t, str(e)[:4000], namespace, reason)
                 return None
             cache.put(k, v.variant_id, t, config, v.prompt, resp, namespace, exp.name, fp, provenance)
+            if stop_on_substitution and is_substitution(requested, resp.resolved_model):
+                stop.set()
+                with lock:
+                    report.stopped_reason = report.stopped_reason or "model_substituted"
             if resp.error is None and resp.raw is not None:
                 canonical = cache.get(k) or resp       # first write wins: report the stored answer
                 return v, t, canonical, True
@@ -318,6 +336,7 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
         if resp.error is None:
             note_version(resp)
         results[(v.variant_id, t)] = verify(v, resp, t)
+    report.substituted_models = sorted(m for m in versions if m != "<unknown>" and is_substitution(requested, m))
     report.remaining = len(jobs) - len(results)
     report.version_counts = dict(sorted(versions.items()))
     report.resolved_models = sorted(versions)
