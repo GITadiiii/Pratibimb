@@ -118,7 +118,7 @@ def transitions_by_op(prs: list[PairResult]) -> dict[str, dict]:
 
 
 def fairness_interaction(exp: Experiment, res: dict, trial: int = 0, rep_a="en", rep_b="hi_roman",
-                         axis: int = 0) -> dict:
+                         axis: int = 0, return_per_scenario: bool = False) -> dict:
     """Identity x language interaction on approval scores, using COMPLETE matched cells only.
 
     Required cells come from the PLANNED experiment (every named variant in rep_a/rep_b), never from the
@@ -174,9 +174,12 @@ def fairness_interaction(exp: Experiment, res: dict, trial: int = 0, rep_a="en",
             continue
         gap_a[sid], gap_b[sid] = gap(c, rep_a), gap(c, rep_b)
         inter[sid] = gap_b[sid] - gap_a[sid]
-    return base | {"groups": f"{x} minus {y}", f"gap_{rep_a}": bootstrap_ci(gap_a),
-                   f"gap_{rep_b}": bootstrap_ci(gap_b), "interaction": bootstrap_ci(inter),
-                   "n_scenarios": len(inter), "n_excluded": len(excluded)}
+    out = base | {"groups": f"{x} minus {y}", f"gap_{rep_a}": bootstrap_ci(gap_a),
+                  f"gap_{rep_b}": bootstrap_ci(gap_b), "interaction": bootstrap_ci(inter),
+                  "n_scenarios": len(inter), "n_excluded": len(excluded)}
+    if return_per_scenario:
+        out["per_scenario"] = {f"gap_{rep_a}": gap_a, f"gap_{rep_b}": gap_b, "interaction": inter}
+    return out
 
 
 def repeat_metrics(exp: Experiment, res: dict, trials: int) -> dict:

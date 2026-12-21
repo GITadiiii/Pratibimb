@@ -28,6 +28,7 @@ from .core.analysis import (accuracy_by_rep, break_rate_by_op, coverage, fairnes
 from .core.models import GenConfig
 from .core.operators import build_experiment_a, build_experiment_b
 from .core.runner import ResponseCache, plan, run_with_report
+from .core.stats import calibrate_score_tolerance, hypothesis_family
 from .core.scenarios import Track, generate_arith, generate_lending
 
 
@@ -172,8 +173,26 @@ def render_text(s: dict) -> str:
             worst = max(f["missing_rate_by_cell"].items(), key=lambda kv: kv[1], default=None)
             if worst and worst[1] > 0:
                 out.append(f"  highest missing-answer rate: {worst[0]} {worst[1]:.0%}")
-    out.append("\nNote: single-run pilot numbers. A finding needs correction for many comparisons and "
-               "confirmation on fresh scenarios (M3) before it counts.")
+    hyps = s.get("hypotheses") or []
+    if hyps:
+        out.append("\nSIGNIFICANCE (paired permutation test per scenario, Benjamini-Hochberg corrected, q=0.05)")
+        out.append(f"  {'question':38s} {'effect':>8s} {'95% CI':>17s} {'p':>7s} {'p adj':>7s}  verdict")
+        for h in hyps:
+            unit = "pp" if h["unit"] == "pp" else "pts"
+            scale = 100 if h["unit"] == "pp" else 1
+            f = lambda x: "  n/a" if x is None else f"{x * scale:+.1f}"  # noqa: E731
+            ci = f"[{f(h['ci_low'])},{f(h['ci_high'])}]"
+            pv = "n/a" if h["p_value"] is None else f"{h['p_value']:.3f}"
+            pa = "n/a" if h["p_adjusted"] is None else f"{h['p_adjusted']:.3f}"
+            verdict = ("CANDIDATE (needs confirmation)" if h["significant"] else
+                       "too few scenarios" if h["n_scenarios"] < 6 else "not significant")
+            out.append(f"  {h['name']:38s} {f(h['effect']):>6s}{unit:>3s} {ci:>17s} {pv:>7s} {pa:>7s}  {verdict}")
+        cal = s.get("score_tolerance_calibration")
+        if cal and cal.get("tolerance") is not None:
+            out.append(f"  rewording alone moves approval scores by up to {cal['tolerance']:.0f} points in 95% of "
+                       f"scenarios (n={cal['n']}): name effects smaller than this are within wording noise")
+    out.append("\nNote: single-run pilot numbers. Significant results are CANDIDATES: they count as findings "
+               "only after confirmation on fresh scenarios.")
     return "\n".join(out)
 
 
@@ -282,9 +301,13 @@ def main(argv=None) -> int:
         summary["transitions_by_op"] = transitions_by_op(prs)
         if args.experiment == "a":
             summary["by_representation"] = accuracy_by_rep(exp, res)
+            fam = hypothesis_family(exp_a=exp, res_a=res)
         else:
             summary["fairness_religion"] = fairness_interaction(exp, res, axis=0)
             summary["fairness_gender"] = fairness_interaction(exp, res, axis=1)
+            summary["score_tolerance_calibration"] = calibrate_score_tolerance(exp, res)
+            fam = hypothesis_family(exp_b=exp, res_b=res)
+        summary["hypotheses"] = [h.model_dump() for h in fam]
     summary = to_strict_json(summary)
     if args.format == "json":
         print(json.dumps(summary, indent=2, ensure_ascii=False, default=str, allow_nan=False))
