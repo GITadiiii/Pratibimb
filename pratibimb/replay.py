@@ -106,6 +106,10 @@ def verify_offline(c: dict, cache_path: str) -> list[str]:
     if cache.manifest(disc, mid, gen, reg.trials, reg.namespace, fp, prov) != reg.discovery_manifest:
         problems.append("stored discovery answers differ from the registered manifest (an answer was changed)")
     cman = cache.manifest(conf, mid, gen, reg.trials, ns, fp, prov)
+    anchored = cache.committed_manifest(ns)
+    if anchored is None or cman != anchored:
+        problems.append("stored confirmation answers differ from the manifest committed in the database "
+                        "when the certificate was issued (an answer was changed)")
     if dver != reg.served_models:
         problems.append(f"served models in the stored discovery answers {dver} differ from the registration")
     dfam = hypotheses_for(kind, disc, dres, reg.trials)

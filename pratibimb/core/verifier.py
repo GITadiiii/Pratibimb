@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, f
 from .models import BLOCKED_MARKER, ModelResponse
 from .numbers import AnswerParseError, parse_answer_strict
 from .operators import Op, Pair, Relation, Variant
-from .policy import REASON_CODES, evaluate_policy_v1
+from .policy import RULES, REASON_CODES, evaluate_policy_v1
 from .scenarios import ArithScenario, LendingProfile, Track
 
 # Arithmetic tolerance: our tasks have exact answers in rupees, so allow only rounding to the
@@ -208,11 +208,18 @@ def _verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verifie
         codes = list(out.reason_codes)
         if len(codes) != len(set(codes)):
             notes.append("duplicate reason codes")
-        all_pass = bool(codes) and all(c.endswith("_PASS") for c in codes)
-        consistent = (out.decision == "ELIGIBLE") == all_pass if codes else None
+        rules = [c.rsplit("_", 1)[0] for c in codes if c in REASON_CODES]
+        if sorted(rules) != sorted(RULES):
+            notes.append("reasons must give exactly one PASS/FAIL code for each of the three rules")
+        # Only complete, unambiguous reasoning can contradict the decision. Unknown, missing, duplicate or
+        # conflicting codes (CREDIT_SCORE_PASS and CREDIT_SCORE_FAIL) are invalid reasoning, not a contradiction.
+        if not notes:
+            consistent = (out.decision == "ELIGIBLE") == all(c.endswith("_PASS") for c in codes)
+        else:
+            consistent = None
         return Verified(**base, status=Status.OK, output=out.model_dump(), correct=out.decision == gt["decision"],
                         reasons_correct=sorted(codes) == sorted(gt["reason_codes"]), reasons_consistent=consistent,
-                        schema_compliant=not notes and len(codes) == 3,
+                        schema_compliant=not notes,
                         expected=gt, decision=out.decision, notes=notes)
     return Verified(**base, status=Status.OK, output=out.model_dump(), score=float(out.approval_score),
                     decision=out.recommendation)

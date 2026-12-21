@@ -1,5 +1,5 @@
 {
-  "root": "/tmp/pratibimb_m31_audit_q1f7cazl",
+  "root": "/tmp/pratibimb_m31_audit_xr_mx3jk",
   "checks": 33,
   "passed": 31,
   "failed": 2,
@@ -130,7 +130,7 @@
       "observed": {
         "changed_variant": "FAIR_s1007_009:hi_roman:336a2afd",
         "rc": 1,
-        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - confirmation.manifest: certificate 'ccf2561c89b1cf9f47a1ddf8ec3406f796bb595e162330fcf2b506d43397' != evidence '3a711848e6ad84b742ac7a3de35cba225c3b8feb4a2d3bd8d59860d97559'"
+        "output": "PRT-FAIR-8a6d0227 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - stored confirmation answers differ from the manifest committed in the database when the certificate was issued (an answer was changed)\n  - confirmation.manifest: certificate 'ccf2561c89b1cf9f47a1ddf8ec3406f796bb595e162330fcf2b506d43397' != evidence '3a711848e6ad84b742ac7a3de35cba225c3b8feb4a2d3bd8d59860d97559'"
       },
       "severity": null
     },

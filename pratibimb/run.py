@@ -209,7 +209,10 @@ def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict
     conf_exp = build_experiment(args.experiment, args.scenarios, args.confirm_seed, extra_ops=not args.no_extra_ops,
                                 exclude=scenario_keys(exp))
     tol = calibrate_score_tolerance(exp, res, trials=args.trials) if args.experiment == "b" else {}
-    min_points = float(tol.get("tolerance") or 0.0)
+    t_val = tol.get("tolerance")
+    # no usable paraphrase pairs -> no noise yardstick: score findings cannot be certified (never a silent 0)
+    min_points = (float(t_val) if (args.experiment == "b" and tol.get("n") and t_val is not None
+                                   and math.isfinite(t_val)) else (None if args.experiment == "b" else 0.0))
     cfg = {"temperature": args.temperature, "max_tokens": args.max_tokens, "extra": json.loads(args.extra) if args.extra
            else None, "extra_ops": not args.no_extra_ops, "mode": args.mode, "model_id": rep.model_id,
            "timeout": args.timeout, "allow_model_substitution": bool(args.allow_model_substitution)}
@@ -267,6 +270,8 @@ def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict
     certs = []
     cman = "" if smoke else (cache.manifest(conf_exp, crep.model_id, gen, args.trials, ns, crep.request_fingerprint,
                                             provenance) or "")
+    if cman:
+        cman = cache.commit_manifest(ns, reg.registration_id, cman)    # write-once anchor in the database
     for v in verdicts:
         cid = "-"
         if not smoke:

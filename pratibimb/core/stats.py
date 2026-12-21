@@ -116,6 +116,27 @@ def language_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], t
                         f"Does {op.value} break answers more often than simply rewording the English?",
                         "pp", common,
                         note="positive = more breaks than the paraphrase control"))
+    # decision contradicts the model's OWN complete reason codes: English minus each other version
+    raw_con = defaultdict(lambda: defaultdict(list))
+    for v in exp.variants:
+        if v.track.name != "A_RULES" or v.spec.distractor or v.spec.number_format.value != "indian_digits" or \
+                tuple(v.spec.field_order) != ("income", "debt", "score", "tenure", "loan"):
+            continue
+        for t in range(trials):
+            r = res.get((v.variant_id, t))
+            if r is not None and r.status == Status.OK and r.reasons_consistent is not None:
+                raw_con[v.spec.rep.value][v.scenario_id].append(0.0 if r.reasons_consistent else 1.0)
+    con = {rep: _avg(d) for rep, d in raw_con.items()}
+    if "en" in con:
+        for rep in sorted(con):
+            if rep == "en":
+                continue
+            common = {s_: con["en"][s_] - con[rep][s_] for s_ in con["en"] if s_ in con[rep]}
+            if common:
+                out.append(_hyp(f"A:contradiction-{rep}",
+                                f"Does the model contradict its own reasons more often in English than in {rep}?",
+                                "pp", common, worse_if_positive=True,
+                                note="decision vs the model's own complete reason codes; positive = more in English"))
     # accuracy penalty per representation vs English (overall success; API errors excluded)
     raw_correct = defaultdict(lambda: defaultdict(list))
     for v in exp.variants:

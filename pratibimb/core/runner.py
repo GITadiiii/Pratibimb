@@ -60,6 +60,8 @@ class ResponseCache:
         # evidence anchors live next to the answers they describe, not in a configurable report folder
         self.db.execute("CREATE TABLE IF NOT EXISTS registrations (registration_id TEXT PRIMARY KEY, body TEXT, "
                         "created TEXT DEFAULT CURRENT_TIMESTAMP)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS manifests (namespace TEXT PRIMARY KEY, registration_id TEXT, "
+                        "manifest TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)")
         self.db.execute("CREATE TABLE IF NOT EXISTS discovery_locks (discovery_key TEXT PRIMARY KEY, "
                         "registration_id TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)")
 
@@ -99,6 +101,18 @@ class ResponseCache:
                             (discovery_key, rid))
             return self.db.execute("SELECT registration_id FROM discovery_locks WHERE discovery_key=?",
                                    (discovery_key,)).fetchone()[0]
+
+    def commit_manifest(self, namespace: str, rid: str, manifest: str) -> str:
+        """Write-once commitment to a run's complete answers; returns the committed value (first wins)."""
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO manifests (namespace, registration_id, manifest) VALUES (?,?,?)",
+                            (namespace, rid, manifest))
+            return self.db.execute("SELECT manifest FROM manifests WHERE namespace=?", (namespace,)).fetchone()[0]
+
+    def committed_manifest(self, namespace: str) -> str | None:
+        with self.lock:
+            row = self.db.execute("SELECT manifest FROM manifests WHERE namespace=?", (namespace,)).fetchone()
+        return row[0] if row else None
 
     def manifest(self, exp, model_id: str, config: GenConfig, trials: int, namespace: str, fingerprint: str,
                  provenance: str) -> str | None:

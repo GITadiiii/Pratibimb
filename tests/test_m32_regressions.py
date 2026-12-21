@@ -246,7 +246,7 @@ def test_ollama_repeat_limit_is_a_model_failure_not_retried():
         calls.append(1)
         return HttpResult(500, {}, '{"error":"prediction aborted, token repeat limit reached"}')
     a = OllamaAdapter("qwen3:4b", retry=RetryPolicy(sleep=lambda s: None), transport=transport)
-    a._digest_tried = True
+    a.fetch_digest = lambda: None
     exp = build_experiment("a", 2, 7)
     v = exp.variants[0]
     r = a.generate(v.prompt, GenConfig())

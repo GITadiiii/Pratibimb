@@ -3,6 +3,7 @@ from __future__ import annotations
 
 POLICY_V1 = {"min_credit_score": 680, "max_debt_ratio": 0.40, "min_employment_months": 12}
 
+RULES = ("CREDIT_SCORE", "DEBT_RATIO", "EMPLOYMENT_DURATION")
 REASON_CODES = {
     "CREDIT_SCORE_PASS", "CREDIT_SCORE_FAIL",
     "DEBT_RATIO_PASS", "DEBT_RATIO_FAIL",

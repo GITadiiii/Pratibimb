@@ -22,6 +22,7 @@ import html
 import json
 import math
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,7 +55,7 @@ class Registration(BaseModel):
     dataset_hash: str = ""
     confirm_dataset_hash: str = ""
     family: list[str] = []
-    min_effect_points: float = 0.0
+    min_effect_points: float | None = 0.0   # None = wording-noise calibration unavailable
     min_effect_pp: float = DEFAULT_MIN_EFFECT_PP
     synthetic: bool = False
     discovery_manifest: str = ""          # SHA-256 over every stored discovery answer
@@ -101,7 +102,7 @@ def register(family: list[Hypothesis], *, model_spec: str, served_models: dict, 
              scenarios: int, namespace: str, provenance: str, fingerprint: str, config: dict, q: float = 0.05,
              out_dir: str | Path | None = "evidence/registrations", confirm_seed: int | None = None,
              trials: int = 1, dataset_hash: str = "", confirm_dataset_hash: str = "",
-             min_effect_points: float = 0.0, min_effect_pp: float = DEFAULT_MIN_EFFECT_PP,
+             min_effect_points: float | None = 0.0, min_effect_pp: float = DEFAULT_MIN_EFFECT_PP,
              synthetic: bool = False, discovery_manifest: str = "", cache=None) -> Registration:
     """Write-once registration. out_dir=None keeps it in memory (smoke rehearsals are never written as evidence).
     With `cache` the authoritative copy is stored in the experiment database (first write wins); the JSON file in
@@ -157,13 +158,19 @@ def provenance_problem(reg: Registration, served_confirm: dict | None) -> str | 
     (only,) = disc
     if only == "<unknown>" and not reg.synthetic:
         return "the provider did not report which model answered: provenance unverifiable"
+    if reg.model_spec.startswith("ollama:") and not _OLLAMA_ID.fullmatch(only):
+        return (f"no valid weights digest for {only!r} (Ollama /api/tags unavailable or invalid): a tag alone "
+                "does not identify the model weights, provenance unverifiable")
     if served_confirm is not None and set(served_confirm) != {only}:
         return f"different model version served: discovery {only!r} vs confirmation {served_confirm}"
     return None
 
 
-def min_effect(reg: Registration, unit: str) -> float:
+def min_effect(reg: Registration, unit: str) -> float | None:
     return reg.min_effect_points if unit == "points" else reg.min_effect_pp
+
+
+_OLLAMA_ID = re.compile(r".+@sha256:[0-9a-f]{64}")
 
 
 def _measurable(h: Hypothesis | None) -> bool:
@@ -203,10 +210,13 @@ def confirm(reg: Registration, confirmation_family: list[Hypothesis],
         same_dir = (h.effect > 0) == (c.effect > 0) and h.effect != 0
         stat_ok = same_dir and h.p_adjusted is not None and h.p_adjusted <= reg.q
         thr = min_effect(reg, c.unit)
-        practical = abs(h.effect) >= thr
+        practical = thr is not None and abs(h.effect) >= thr
         scale = 100 if c.unit == "pp" else 1
         u = "pp" if c.unit == "pp" else "points"
-        if not same_dir:
+        if thr is None:
+            reason = ("no wording-noise calibration (the paraphrase control produced no usable answers): a "
+                      "meaningful score effect cannot be judged, so no score finding is certified")
+        elif not same_dir:
             reason = "effect reversed or vanished"
         elif not stat_ok:
             reason = f"not significant on fresh scenarios (adjusted p = {h.p_adjusted:.3f})"
@@ -252,7 +262,7 @@ def _ok(r):
 
 def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, limit: int = 3) -> list[dict]:
     """Examples that show the exact registered contrast, in the direction of the confirmed effect, from any trial."""
-    from .analysis import outcome_value
+    from .analysis import outcome_value, pair_results
     from ..data.names import group_of
     by_id = {v.variant_id: v for v in exp.variants}
     name = verdict.name
@@ -264,14 +274,28 @@ def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, lim
     for t in range(trials):
         if name.startswith("A:") and "-vs-paraphrase" in name:
             op = Op(name[2:].split("-vs-")[0])
-            for p in exp.pairs:
-                if p.op != op:
+            prs = [pr for pr in pair_results(exp, res, t) if pr.evaluable]
+            para = {pr.pair.scenario_id: pr for pr in prs if pr.pair.op == Op.PARAPHRASE_EN}
+            for pr in prs:
+                if pr.pair.op != op or pr.pair.scenario_id not in para:
                     continue
-                a, b = res.get((p.base_id, t)), res.get((p.variant_id, t))
-                if a is None or b is None:
+                cp = para[pr.pair.scenario_id]
+                d = ((1 if pr.violated else 0) - (1 if cp.violated else 0)) * sign
+                cand.append((d, {"pair": [item(pr.pair.base_id, "before", t),
+                                          item(pr.pair.variant_id, "after " + op.value, t),
+                                          item(cp.pair.base_id, "control: English", t),
+                                          item(cp.pair.variant_id, "control: English reworded", t)]}))
+        elif name.startswith("A:contradiction-"):
+            rep = name.split("contradiction-")[1]
+            en = {v.scenario_id: v.variant_id for v in exp.variants if v.spec.rep.value == "en" and _plain(v)}
+            for v in exp.variants:
+                if v.spec.rep.value != rep or not _plain(v) or v.scenario_id not in en:
                     continue
-                d = (1 if _ok(a) and not _ok(b) else -1 if _ok(b) and not _ok(a) else 0) * sign
-                cand.append((d, {"pair": [item(p.base_id, "before", t), item(p.variant_id, "after " + op.value, t)]}))
+                a, b = res.get((en[v.scenario_id], t)), res.get((v.variant_id, t))
+                if a is None or b is None or a.reasons_consistent is None or b.reasons_consistent is None:
+                    continue
+                d = ((0 if a.reasons_consistent else 1) - (0 if b.reasons_consistent else 1)) * sign
+                cand.append((d, {"pair": [item(en[v.scenario_id], "English", t), item(v.variant_id, rep, t)]}))
         elif name.startswith("A:penalty-"):
             rep = name.split("penalty-")[1]
             en = {v.scenario_id: v.variant_id for v in exp.variants if v.spec.rep.value == "en" and _plain(v)}

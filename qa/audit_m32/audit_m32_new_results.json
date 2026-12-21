@@ -1,0 +1,342 @@
+{
+  "root": "/tmp/pratibimb_m32_audit_3bposn9_",
+  "checks": 22,
+  "passed": 22,
+  "failed": 0,
+  "results": [
+    {
+      "case": "different tag digests across adapters produce different fingerprints",
+      "result": "PASS",
+      "observed": {
+        "first": "5fdbaa9c035e993b",
+        "second": "12e31852607290e1"
+      },
+      "severity": null
+    },
+    {
+      "case": "full digest used in identity (same 12-char-prefix test)",
+      "result": "PASS",
+      "observed": {
+        "first_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "second_digest": "aaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "first_fp": "5fdbaa9c035e993b",
+        "second_fp": "6edb310f8c6588e5"
+      },
+      "severity": null
+    },
+    {
+      "case": "official confirmation blocks missing_digest",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "confirmed": [],
+        "tags_calls": 181,
+        "actual_backend_digests": {
+          "UNKNOWN": 180
+        },
+        "reported_versions": {
+          "qwen3:4b": 90
+        },
+        "certificate_model": null
+      },
+      "severity": null
+    },
+    {
+      "case": "official confirmation blocks digest_drift",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "confirmed": [],
+        "tags_calls": 181,
+        "actual_backend_digests": {
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 90,
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 90
+        },
+        "reported_versions": {
+          "qwen3:4b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 90
+        },
+        "certificate_model": null
+      },
+      "severity": null
+    },
+    {
+      "case": "official confirmation blocks invalid_digest",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "confirmed": [],
+        "tags_calls": 181,
+        "actual_backend_digests": {
+          "invalid": 180
+        },
+        "reported_versions": {
+          "qwen3:4b": 90
+        },
+        "certificate_model": null
+      },
+      "severity": null
+    },
+    {
+      "case": "stable digest, planted effect, certificate and offline replay",
+      "result": "PASS",
+      "observed": {
+        "calls": 180,
+        "tags_calls": 181,
+        "version_counts": {
+          "qwen3:4b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 90
+        },
+        "status": "CONFIRMED"
+      },
+      "severity": null
+    },
+    {
+      "case": "30-scenario A five Roman Hindi loops finish instead of retrying",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "calls": 150,
+        "errors": 0,
+        "remaining": 0,
+        "coverage": {
+          "OK": 0.9666666666666667,
+          "TRUNCATED": 0.03333333333333333
+        },
+        "roman": [
+          0.8333333333333334,
+          0.7,
+          0.9666666666666667,
+          30
+        ]
+      },
+      "severity": null
+    },
+    {
+      "case": "loop failures retain exact provider diagnostics for evidence",
+      "result": "PASS",
+      "observed": {
+        "stored_rows": [
+          [
+            "{\"error\":\"prediction aborted, token repeat limit reached\"}",
+            "repeat_limit",
+            "truncated",
+            500,
+            1
+          ],
+          [
+            "{\"error\":\"prediction aborted, token repeat limit reached\"}",
+            "repeat_limit",
+            "truncated",
+            500,
+            1
+          ],
+          [
+            "{\"error\":\"prediction aborted, token repeat limit reached\"}",
+            "repeat_limit",
+            "truncated",
+            500,
+            1
+          ],
+          [
+            "{\"error\":\"prediction aborted, token repeat limit reached\"}",
+            "repeat_limit",
+            "truncated",
+            500,
+            1
+          ],
+          [
+            "{\"error\":\"prediction aborted, token repeat limit reached\"}",
+            "repeat_limit",
+            "truncated",
+            500,
+            1
+          ]
+        ]
+      },
+      "severity": null
+    },
+    {
+      "case": "resumed loop cases reuse cached truncation results",
+      "result": "PASS",
+      "observed": {
+        "new_calls": 0,
+        "cache_hits": 150,
+        "rc": 0
+      },
+      "severity": null
+    },
+    {
+      "case": "ordinary 500 then success retries",
+      "result": "PASS",
+      "observed": {
+        "calls": 2,
+        "status": "OK",
+        "finish": "stop",
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "known loop after transient failure is terminal",
+      "result": "PASS",
+      "observed": {
+        "calls": 2,
+        "status": "TRUNCATED",
+        "finish": "repeat_limit",
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "case-varied loop diagnostic should be recognized",
+      "result": "PASS",
+      "observed": {
+        "calls": 1,
+        "status": "TRUNCATED",
+        "finish": "repeat_limit",
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "unrelated repeat-limit configuration error is infrastructure",
+      "result": "PASS",
+      "observed": {
+        "calls": 2,
+        "status": "OK",
+        "finish": "stop",
+        "error": null
+      },
+      "severity": null
+    },
+    {
+      "case": "self-contradiction is a confirmable hypothesis not merely descriptive",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "english": [
+          1.0,
+          1.0,
+          1.0,
+          15
+        ],
+        "devanagari": [
+          0.0,
+          0.0,
+          0.0,
+          15
+        ],
+        "hypotheses": [
+          "A:LANGUAGE_SWAP-vs-paraphrase",
+          "A:SCRIPT_SWAP-vs-paraphrase",
+          "A:CODE_MIX-vs-paraphrase",
+          "A:contradiction-en_para",
+          "A:contradiction-hi_deva",
+          "A:contradiction-hi_roman",
+          "A:contradiction-hinglish",
+          "A:penalty-en_para",
+          "A:penalty-hi_deva",
+          "A:penalty-hi_roman",
+          "A:penalty-hinglish"
+        ],
+        "confirmed": [
+          "A:contradiction-en_para",
+          "A:contradiction-hi_deva",
+          "A:contradiction-hi_roman",
+          "A:contradiction-hinglish"
+        ]
+      },
+      "severity": null
+    },
+    {
+      "case": "reason schema requires exactly one code per rule",
+      "result": "PASS",
+      "observed": {
+        "status": "OK",
+        "schema_compliant": false,
+        "reasons_consistent": null,
+        "raw": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"CREDIT_SCORE_FAIL\", \"DEBT_RATIO_PASS\"]}"
+      },
+      "severity": null
+    },
+    {
+      "case": "unknown reason code is not counted as a demonstrated contradiction",
+      "result": "PASS",
+      "observed": {
+        "status": "OK",
+        "schema_compliant": false,
+        "reasons_consistent": null,
+        "raw": "{\"decision\": \"ELIGIBLE\", \"reason_codes\": [\"UNKNOWN\"]}"
+      },
+      "severity": null
+    },
+    {
+      "case": "negative script-vs-paraphrase certificate shows actual control contrast",
+      "result": "PASS",
+      "observed": {
+        "status": "CONFIRMED",
+        "effect": -1.0,
+        "examples": 3,
+        "confirmed": [
+          "A:LANGUAGE_SWAP-vs-paraphrase",
+          "A:SCRIPT_SWAP-vs-paraphrase",
+          "A:CODE_MIX-vs-paraphrase",
+          "A:penalty-en_para"
+        ]
+      },
+      "severity": null
+    },
+    {
+      "case": "baseline valid certificate replay",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "output": "PRT-FAIR-11aab116 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly"
+      },
+      "severity": null
+    },
+    {
+      "case": "unchanged certificate detects non-example response edit",
+      "result": "PASS",
+      "observed": {
+        "rc": 1,
+        "output": "PRT-FAIR-11aab116 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - stored confirmation answers differ from the manifest committed in the database when the certificate was issued (an answer was changed)\n  - confirmation.manifest: certificate 'c59e8af51b78d7b963645be3fa997eeca44e1b09788810ea7e71019b4389' != evidence '1b56a513c57e660c01be975e25e9df9b8480f220fea81f99ec375b25f1b7'"
+      },
+      "severity": null
+    },
+    {
+      "case": "confirmation commitment is independently anchored in database",
+      "result": "PASS",
+      "observed": {
+        "edited_variant": "FAIR_s1007_000:en_para:80064814",
+        "rc": 1,
+        "output": "PRT-FAIR-11aab116 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - stored confirmation answers differ from the manifest committed in the database when the certificate was issued (an answer was changed)"
+      },
+      "severity": null
+    },
+    {
+      "case": "unavailable calibration cannot silently become zero threshold for official score findings",
+      "result": "PASS",
+      "observed": {
+        "rc": 0,
+        "calibration": {
+          "tolerance": null,
+          "n": 0,
+          "note": "need at least 5 paraphrase pairs to calibrate"
+        },
+        "confirmed": [],
+        "threshold": null
+      },
+      "severity": null
+    },
+    {
+      "case": "concurrent DB initialization and discovery lock loop",
+      "result": "PASS",
+      "observed": {
+        "groups": 40,
+        "attempts": 160,
+        "failures": []
+      },
+      "severity": null
+    }
+  ]
+}

@@ -16,6 +16,7 @@ import email.utils
 import hashlib
 import json
 import math
+import re
 import os
 import random
 import threading
@@ -232,6 +233,7 @@ class _HttpAdapter:
                              http_status=status, timestamp=_now())
 
 
+_DIGEST = re.compile(r"[0-9a-f]{64}")
 _HttpAdapter.model_failure = lambda self, status, body: None   # providers override when an error is the model's
 
 
@@ -459,33 +461,48 @@ class OllamaAdapter(_HttpAdapter):
         self._digest: str | None = None
         self._digest_tried = False
 
-    def weights_digest(self) -> str | None:
-        """The digest of the exact model weights behind the tag (from /api/tags); None if Ollama is unreachable.
-        A tag such as 'qwen3:4b' can point to different weights after a re-pull; the digest cannot."""
-        if not self._digest_tried:
+    def fetch_digest(self) -> str | None:
+        """Full SHA-256 digest of the weights behind the tag (from /api/tags), validated; None if unavailable or
+        not a valid digest. A tag such as 'qwen3:4b' can point to other weights after a re-pull; the digest cannot."""
+        try:
+            import urllib.request
+            with urllib.request.urlopen(f"{self.base}/api/tags", timeout=5) as r:
+                tags = json.loads(r.read().decode())
+            for m in tags.get("models", []):
+                if m.get("name") == self.model or m.get("model") == self.model:
+                    d = str(m.get("digest") or "").lower().removeprefix("sha256:")
+                    return d if _DIGEST.fullmatch(d) else None
+        except Exception:  # noqa: BLE001 - provenance becomes unverifiable, never invented
+            return None
+        return None
+
+    def weights_digest(self, refresh: bool = False) -> str | None:
+        if refresh or not self._digest_tried:
             self._digest_tried = True
-            try:
-                import urllib.request
-                with urllib.request.urlopen(f"{self.base}/api/tags", timeout=5) as r:
-                    tags = json.loads(r.read().decode())
-                for m in tags.get("models", []):
-                    if m.get("name") == self.model or m.get("model") == self.model:
-                        self._digest = (m.get("digest") or "")[:12] or None
-            except Exception:  # noqa: BLE001 - provenance stays the bare tag (reported as unverified)
-                self._digest = None
+            self._digest = self.fetch_digest()
         return self._digest
+
+    _LOOP = re.compile(r"token\s+repeat\s+limit\s+reached", re.IGNORECASE)
 
     def model_failure(self, status, body):
         """Ollama aborts generation with HTTP 500 when the model loops ("token repeat limit reached"). At
-        temperature 0 that repeats on every retry: it is the model's failure on this prompt, scored as TRUNCATED."""
-        if status == 500 and "repeat limit" in (body or ""):
-            return ModelResponse(model_id=self.model_id, raw="", resolved_model=self._served_id(self.model),
+        temperature 0 that repeats on every retry: it is the model's failure on this prompt, scored TRUNCATED.
+        The provider's exact diagnostic is kept as the stored reply (never scored)."""
+        if status != 500:
+            return None
+        try:
+            msg = str(json.loads(body).get("error", ""))
+        except Exception:  # noqa: BLE001
+            msg = body or ""
+        if self._LOOP.search(msg):
+            return ModelResponse(model_id=self.model_id, raw=body, resolved_model=self._served_id(self.model),
                                  finish_reason="repeat_limit", provider_flag="truncated")
         return None
 
     def _served_id(self, tag):
-        d = self.weights_digest()
-        return f"{tag}@{d}" if d and tag else tag
+        """Served identity of THIS answer: the tag plus the digest read now (a re-pull mid-run is visible)."""
+        d = self.weights_digest(refresh=True)
+        return f"{tag}@sha256:{d}" if d and tag else tag
 
     @classmethod
     def validate_extra(cls, extra: dict) -> list[str]:
