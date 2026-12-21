@@ -67,6 +67,20 @@ Until templates and name pools are reviewed, real runs are pilots only; add `--r
 - **OpenRouter free models (about 50 requests/day):** put `OPENROUTER_API_KEY` in `.env`, use `--model openrouter:<id>:free`
 - **Gemini free tier (20 requests/day per model):** use for small confirmation runs only
 
+## M3: from candidate to confirmed finding
+```bash
+python -m pratibimb.run --model ollama:qwen3:4b --experiment a --scenarios 30 --no-extra-ops --max-tokens 1024 --confirm-seed 1007 --yes
+```
+1. Discovery run (seed 7): every hypothesis gets an effect, 95% CI, permutation p-value and a Benjamini-Hochberg
+   adjusted p-value. Significant ones are CANDIDATES.
+2. Candidates are registered (write-once JSON in `evidence/registrations/`) before any confirmation data exists.
+3. Confirmation run on fresh scenarios (seed 1007, content-disjoint from discovery) tests only the registered
+   candidates. Same direction + adjusted p <= 0.05 = CONFIRMED.
+4. One Break Certificate per candidate in `evidence/certificates/` (HTML to read, JSON for machines), with both runs'
+   statistics, model provenance and example prompts with the raw replies.
+5. `python -m pratibimb.replay evidence/certificates/<id>.json` re-scores the saved answers and must reproduce
+   the certificate exactly; add `--live --yes` to ask the model again.
+
 ## Next: Steps 9–12
 Gemini and Groq adapters (pinned model IDs; reasoning disabled or stripped; JSON mode), an async rate-limited
 resumable runner, BH correction + held-out confirmation, Break Certificates, then the first real run.

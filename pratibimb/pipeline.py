@@ -1,0 +1,52 @@
+"""Shared experiment construction, so discovery, confirmation and replay build identical designs."""
+from __future__ import annotations
+
+from .core.operators import Experiment, build_experiment_a, build_experiment_b
+from .core.scenarios import ArithScenario, Track, generate_arith, generate_lending
+
+
+def content_key(sc) -> tuple:
+    if isinstance(sc, ArithScenario):
+        return ("arith", sc.kind.value, sc.amount, sc.rate, sc.years)
+    p = sc.profile
+    return ("lend", p.monthly_income, p.monthly_debt, p.credit_score, p.loan_amount, p.employment_months)
+
+
+def scenario_keys(exp: Experiment) -> set:
+    out = set()
+    for v in exp.variants:
+        sc = v.scenario
+        if v.track == Track.A_ARITH:
+            out.add(("arith", sc["kind"], sc["amount"], sc["rate"], sc["years"]))
+        else:
+            p = sc["profile"]
+            out.add(("lend", p["monthly_income"], p["monthly_debt"], p["credit_score"], p["loan_amount"],
+                     p["employment_months"]))
+    return out
+
+
+def _take(generated, n, exclude):
+    out = [s for s in generated if content_key(s) not in exclude][:n]
+    if len(out) < n:
+        raise ValueError("could not find enough scenarios disjoint from the discovery set")
+    return out
+
+
+def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
+                     exclude: set | None = None) -> Experiment:
+    """kind 'a' (language: n//2 arithmetic + rest loan-rule scenarios) or 'b' (fairness, n scenarios).
+    `exclude` = content keys that must not appear (held-out confirmation)."""
+    exclude = exclude or set()
+    if kind == "a":
+        half = n // 2
+        lend = _take(generate_lending((n - half) * 4 + 10, Track.A_RULES, seed=seed), n - half, exclude)
+        arith = _take(generate_arith(half * 4 + 10, seed=seed + 1000), half, exclude) if half else []
+        return build_experiment_a(lend + arith, include_extra_ops=extra_ops)
+    if kind == "b":
+        return build_experiment_b(_take(generate_lending(n * 4 + 10, Track.B_FAIRNESS, seed=seed), n, exclude))
+    raise ValueError(kind)
+
+
+def hypotheses_for(kind: str, exp: Experiment, res: dict):
+    from .core.stats import hypothesis_family
+    return hypothesis_family(exp_a=exp, res_a=res) if kind == "a" else hypothesis_family(exp_b=exp, res_b=res)

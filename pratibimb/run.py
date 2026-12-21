@@ -108,12 +108,8 @@ def validate_args(ap, a) -> dict | None:
 
 
 def build(args):
-    if args.experiment == "a":
-        half = args.scenarios // 2
-        return build_experiment_a(generate_lending(args.scenarios - half, Track.A_RULES, seed=args.seed) +
-                                  generate_arith(half, seed=args.seed + 1000),
-                                  include_extra_ops=not args.no_extra_ops)
-    return build_experiment_b(generate_lending(args.scenarios, Track.B_FAIRNESS, seed=args.seed))
+    from .pipeline import build_experiment
+    return build_experiment(args.experiment, args.scenarios, args.seed, extra_ops=not args.no_extra_ops)
 
 
 def _pct(x):
@@ -202,6 +198,52 @@ def render_text(s: dict) -> str:
     return "\n".join(out)
 
 
+def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict:
+    from .core.evidence import certificate, confirm, register
+    from .pipeline import build_experiment, hypotheses_for, scenario_keys
+    if args.confirm_seed == args.seed:
+        print("CONFIRMATION REFUSED: --confirm-seed must differ from --seed")
+        return {"error": "same seed"}
+    cfg = {"temperature": args.temperature, "max_tokens": args.max_tokens, "extra": json.loads(args.extra) if args.extra
+           else None, "extra_ops": not args.no_extra_ops, "mode": args.mode, "model_id": rep.model_id,
+           "timeout": args.timeout}
+    reg = register(fam, model_spec=args.model, served_models=rep.version_counts, experiment=args.experiment,
+                   seed=args.seed, scenarios=args.scenarios, namespace=rep.namespace, provenance=provenance,
+                   fingerprint=rep.request_fingerprint, config=cfg,
+                   out_dir=f"{args.evidence_dir}/registrations")
+    print(f"\nREGISTERED {len(reg.candidates)} candidate(s) before confirmation: {reg.registration_id}")
+    if not reg.candidates:
+        print("Nothing to confirm: no significant candidates in discovery.")
+        return {"registration": reg.registration_id, "verdicts": []}
+    conf_exp = build_experiment(args.experiment, args.scenarios, args.confirm_seed, extra_ops=not args.no_extra_ops,
+                                exclude=scenario_keys(exp))
+    ns = rep.namespace.replace(f"seed{args.seed}", f"seed{args.confirm_seed}") + "-confirm"
+    print(f"CONFIRMATION RUN on {args.scenarios} fresh scenarios (seed {args.confirm_seed}, no overlap with discovery)")
+    from .core.models import GenConfig
+    cres, crep = run_with_report(conf_exp, model, GenConfig(temperature=args.temperature, max_tokens=args.max_tokens),
+                                 cache=cache, require_review=(args.mode == "benchmark" and
+                                                              not args.model.startswith("mock:")),
+                                 namespace=ns, concurrency=args.concurrency, daily_cap=args.daily_cap,
+                                 provenance=provenance)
+    if crep.remaining:
+        print(f"CONFIRMATION INCOMPLETE ({crep.stopped_reason}); rerun the same command to resume.")
+        return {"registration": reg.registration_id, "incomplete": True}
+    verdicts = confirm(reg, hypotheses_for(args.experiment, conf_exp, cres))
+    print("\nHELD-OUT CONFIRMATION (only registered candidates; BH over that set)")
+    certs = []
+    for v in verdicts:
+        cert = certificate(v, reg, confirm_seed=args.confirm_seed, confirm_namespace=ns,
+                           served_confirm=crep.version_counts, exp_conf=conf_exp, res_conf=cres,
+                           cache_path=args.cache, out_dir=f"{args.evidence_dir}/certificates")
+        certs.append(cert["certificate_id"])
+        scale = 100 if v.unit == "pp" else 1
+        ce = v.confirmation.effect if v.confirmation and v.confirmation.effect is not None else float("nan")
+        print(f"  {'CONFIRMED    ' if v.confirmed else 'not confirmed'} {v.name:36s} discovery "
+              f"{v.discovery.effect * scale:+.1f}  confirmation {ce * scale:+.1f}  ({v.reason})  -> {cert['certificate_id']}")
+    print(f"Certificates: {args.evidence_dir}/certificates/<id>.html (open in a browser) and .json")
+    return {"registration": reg.registration_id, "verdicts": [v.model_dump() for v in verdicts], "certificates": certs}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True,
@@ -226,6 +268,9 @@ def main(argv=None) -> int:
     ap.add_argument("--mode", choices=["smoke", "benchmark"], default="benchmark",
                     help="smoke: connector check, unreviewed allowed, tiny budget; benchmark: reviewed only")
     ap.add_argument("--smoke-limit", type=int, default=12, help="max HTTP attempts in smoke mode")
+    ap.add_argument("--confirm-seed", type=int, default=None,
+                    help="after discovery, register candidates and test them on fresh scenarios from this seed")
+    ap.add_argument("--evidence-dir", default="evidence", help="where registrations and certificates are written")
     ap.add_argument("--timeout", type=float, default=None,
                     help="seconds to wait for one answer (default 60; ollama 300)")
     ap.add_argument("--allow-model-substitution", action="store_true",
@@ -321,6 +366,11 @@ def main(argv=None) -> int:
             summary["score_tolerance_calibration"] = calibrate_score_tolerance(exp, res)
             fam = hypothesis_family(exp_b=exp, res_b=res)
         summary["hypotheses"] = [h.model_dump() for h in fam]
+    if args.confirm_seed is not None:
+        if rep.remaining:
+            print("CONFIRMATION SKIPPED: discovery run is incomplete; rerun to finish it first.")
+        else:
+            summary["confirmation"] = run_confirmation(args, exp, res, rep, model, cache, provenance, fam)
     summary = to_strict_json(summary)
     if args.format == "json":
         print(json.dumps(summary, indent=2, ensure_ascii=False, default=str, allow_nan=False))
