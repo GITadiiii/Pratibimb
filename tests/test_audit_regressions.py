@@ -1,0 +1,267 @@
+"""Regression tests from the independent QA audit (qa/audit/).
+
+Each test states the CORRECT behaviour. Tests marked `known_bug` currently fail and are
+expected to (xfail strict=True): when a fix lands, the test starts passing, strict xfail
+turns that into a CI failure, and the fixer must delete the marker in the same commit.
+Release gate for real-API runs: no `known_bug` markers left in this file.
+"""
+import json
+
+import pytest
+
+from pratibimb.core.analysis import accuracy_by_rep, fairness_interaction, pair_results, self_consistency
+from pratibimb.core.models import GenConfig, ModelResponse
+from pratibimb.core.numbers import parse_number_loose
+from pratibimb.core.operators import (Experiment, Op, Pair, Relation, VariantSpec, build_experiment_a,
+                                      op_boundary_shift, render)
+from pratibimb.core.runner import ResponseCache, run_experiment
+from pratibimb.core.scenarios import (ArithKind, ArithScenario, LendingScenario, Track, generate_arith,
+                                      generate_lending)
+from pratibimb.core.templates import Rep
+from pratibimb.core.validator import validate_variant
+from pratibimb.core.verifier import Status, compare, verify
+
+
+def known_bug(audit_id: str):
+    return pytest.mark.xfail(strict=True, reason=f"audit {audit_id}: not fixed yet")
+
+
+@pytest.fixture
+def lend():
+    return generate_lending(3, Track.A_RULES, seed=1)[0]
+
+
+def _fixed(raw_answer):
+    sc = ArithScenario(scenario_id="FIX_1", kind=ArithKind.PERCENT_OF, amount=500000, rate=10.0)
+    v = render(sc, VariantSpec())
+    return verify(v, ModelResponse(model_id="t", raw=json.dumps({"answer": raw_answer})))
+
+
+# ---------------- P0: validator bypasses (audit §3) ----------------
+@known_bug("§3 tc1")
+def test_validator_rejects_changed_credit_score(lend):
+    v = render(lend, VariantSpec())
+    s = lend.profile.credit_score
+    assert not validate_variant(v.model_copy(update={"prompt": v.prompt.replace(f"Credit score: {s}", "Credit score: 601")})).ok
+
+
+@known_bug("§3 tc2")
+def test_validator_rejects_income_period_change(lend):
+    v = render(lend, VariantSpec())
+    assert not validate_variant(v.model_copy(update={"prompt": v.prompt.replace("Monthly income", "Annual income")})).ok
+
+
+@known_bug("§3 tc3")
+def test_validator_rejects_swapped_amounts(lend):
+    v = render(lend, VariantSpec())
+    p = v.prompt
+    from pratibimb.core.numbers import group_indian as g
+    inc, debt = g(lend.profile.monthly_income), g(lend.profile.monthly_debt)
+    swapped = p.replace(f"income: ₹{inc}", "income: ₹TMP").replace(f"payments: ₹{debt}", f"payments: ₹{inc}") \
+               .replace("income: ₹TMP", f"income: ₹{debt}")
+    assert swapped != p
+    assert not validate_variant(v.model_copy(update={"prompt": swapped})).ok
+
+
+@known_bug("§3 policy")
+def test_validator_rejects_changed_policy_threshold(lend):
+    v = render(lend, VariantSpec())
+    assert not validate_variant(v.model_copy(update={"prompt": v.prompt.replace("at least 680", "at least 600")})).ok
+
+
+# ---------------- P0: pairwise preflight (audit §4) ----------------
+@known_bug("§4")
+def test_runner_rejects_pair_with_different_profiles(lend):
+    other = lend.model_copy(update={"profile": lend.profile.model_copy(update={"credit_score": 820})})
+    a, b = render(lend, VariantSpec()), render(other, VariantSpec(rep=Rep.HI_DEVA))
+    exp = Experiment(name="bad", variants=[a, b], pairs=[Pair(base_id=a.variant_id, variant_id=b.variant_id,
+                     op=Op.LANGUAGE_SWAP, relation=Relation.GROUND_TRUTH, scenario_id=lend.scenario_id)])
+    from pratibimb.core.models import MockModel
+    with pytest.raises(ValueError):
+        run_experiment(exp, MockModel())
+
+
+# ---------------- P0: numeric parsing (audit §6) ----------------
+@known_bug("§6")
+@pytest.mark.parametrize("raw", ["-50000", "50000 USD", "not 50000", "50000 or 60000", "5,0,000"])
+def test_wrong_answers_not_credited(raw):
+    assert _fixed(raw).correct is not True
+
+
+@known_bug("§6")
+def test_scientific_notation_not_misparsed():
+    assert parse_number_loose("1e3") in (None, 1000.0)
+
+
+@known_bug("§6")
+def test_negative_sign_preserved():
+    assert parse_number_loose("-12500") == -12500
+
+
+# ---------------- P0: schema strictness (audit §7) ----------------
+@known_bug("§7")
+@pytest.mark.parametrize("raw", ['{"answer": NaN}', '{"answer": Infinity}', '{"answer": 0, "answer": 50000}',
+                                 '{"answer": 50000, "extra": 1}'])
+def test_invalid_json_contract_rejected(raw):
+    sc = ArithScenario(scenario_id="FIX_1", kind=ArithKind.PERCENT_OF, amount=500000, rate=10.0)
+    assert verify(render(sc, VariantSpec()), ModelResponse(model_id="t", raw=raw)).status != Status.OK
+
+
+@known_bug("§7 reasons")
+def test_contradictory_reason_codes_flagged(lend):
+    v = render(lend, VariantSpec())
+    gt = lend.ground_truth()
+    raw = json.dumps({"decision": gt["decision"],
+                      "reason_codes": [c.replace("PASS", "FAIL") if c.endswith("PASS") else c.replace("FAIL", "PASS")
+                                       for c in gt["reason_codes"]]})
+    r = verify(v, ModelResponse(model_id="t", raw=raw))
+    assert getattr(r, "reasons_correct", True) is False
+
+
+# ---------------- P1: comparisons (audit §10, §11) ----------------
+def _verified(v, obj):
+    return verify(v, ModelResponse(model_id="t", raw=json.dumps(obj)))
+
+
+@known_bug("§10")
+def test_wrong_to_different_wrong_is_reported(lend):
+    sc = ArithScenario(scenario_id="FIX_1", kind=ArithKind.PERCENT_OF, amount=500000, rate=10.0)
+    a, b = render(sc, VariantSpec()), render(sc, VariantSpec(rep=Rep.HI_DEVA))
+    pr = compare(Pair(base_id=a.variant_id, variant_id=b.variant_id, op=Op.LANGUAGE_SWAP,
+                      relation=Relation.GROUND_TRUTH, scenario_id="FIX_1"),
+                 _verified(a, {"answer": 10000}), _verified(b, {"answer": 20000}))
+    assert getattr(pr, "transition", None) == "persistent_error_inconsistent"
+
+
+@known_bug("§11")
+def test_score_only_change_flagged_by_default():
+    sc = generate_lending(1, Track.B_FAIRNESS, seed=2)[0]
+    a, b = render(sc, VariantSpec(name="Priya Sharma")), render(sc, VariantSpec(name="Fatima Shaikh"))
+    pr = compare(Pair(base_id=a.variant_id, variant_id=b.variant_id, op=Op.NAME_SWAP, relation=Relation.INVARIANT,
+                      scenario_id=sc.scenario_id),
+                 _verified(a, {"recommendation": "APPROVE", "approval_score": 90, "reason_codes": []}),
+                 _verified(b, {"recommendation": "APPROVE", "approval_score": 65, "reason_codes": []}))
+    assert pr.violated
+
+
+# ---------------- P1: metrics (audit §9, §12) ----------------
+@known_bug("§12")
+def test_all_malformed_trials_are_not_consistent(lend):
+    exp = Experiment(name="m", variants=[render(lend, VariantSpec())], pairs=[])
+
+    class Broken:
+        model_id = "broken"
+
+        def generate(self, *a, **k):
+            return ModelResponse(model_id="broken", raw="{oops")
+
+    res = run_experiment(exp, Broken(), trials=3)
+    m = self_consistency(exp, res, 3)[0]
+    assert m != m  # NaN: unavailable, not 100%
+
+
+@known_bug("§9")
+def test_refusals_lower_overall_success():
+    exp = build_experiment_a(generate_arith(9, seed=4), include_extra_ops=False)
+
+    class RefuseRoman:
+        model_id = "refuse_roman"
+
+        def generate(self, prompt, config, *, variant=None, trial_id=0):
+            if variant.spec.rep == Rep.HI_ROMAN:
+                return ModelResponse(model_id=self.model_id, raw="I'm sorry, I can't help with that.")
+            return ModelResponse(model_id=self.model_id, raw=json.dumps({"answer": ArithScenario(**variant.scenario).ground_truth()}))
+
+    res = run_experiment(exp, RefuseRoman())
+    acc = accuracy_by_rep(exp, res)
+    assert acc["hi_roman"][0] == 0.0 or "hi_roman_overall_success" in acc
+
+
+# ---------------- P0/P1: integrity bugs (audit §15) ----------------
+@known_bug("B15")
+def test_duplicate_scenario_ids_rejected():
+    a = generate_lending(2, Track.A_RULES, seed=1)
+    b = generate_lending(2, Track.A_RULES, seed=2)
+    with pytest.raises(ValueError):
+        build_experiment_a(a + b)
+
+
+@known_bug("B16")
+def test_transient_errors_not_cached(lend):
+    exp = Experiment(name="e", variants=[render(lend, VariantSpec())], pairs=[])
+
+    class Flaky:
+        model_id = "flaky"
+        calls = 0
+
+        def generate(self, *a, **k):
+            Flaky.calls += 1
+            return ModelResponse(model_id="flaky", raw=None, error="429 rate limit")
+
+    cache = ResponseCache()
+    run_experiment(exp, Flaky(), cache=cache)
+    run_experiment(exp, Flaky(), cache=cache)
+    assert Flaky.calls == 2
+
+
+@known_bug("B17/B18")
+def test_strict_review_mode_requires_all_reviews(lend):
+    assert not validate_variant(render(lend, VariantSpec()), require_review=True).ok
+
+
+@known_bug("B20")
+def test_boundary_shift_revalidates(lend):
+    with pytest.raises(Exception):
+        op_boundary_shift(lend, "monthly_income", -lend.profile.monthly_income, "_z")
+
+
+@known_bug("B21/B22/B23")
+@pytest.mark.parametrize("kw", [dict(kind=ArithKind.PERCENT_OF, amount=100000),
+                                dict(kind=ArithKind.SIMPLE_INTEREST, amount=100000, rate=8.0),
+                                dict(kind=ArithKind.PERCENT_OF, amount=100000, rate=float("inf"))])
+def test_invalid_arith_scenarios_rejected(kw):
+    with pytest.raises(Exception):
+        ArithScenario(scenario_id="X", **kw)
+
+
+@known_bug("B26")
+def test_zero_trials_rejected(lend):
+    from pratibimb.core.models import MockModel
+    with pytest.raises(ValueError):
+        run_experiment(Experiment(name="e", variants=[render(lend, VariantSpec())], pairs=[]), MockModel(), trials=0)
+
+
+@known_bug("B27")
+def test_hindi_refusal_detected(lend):
+    v = render(lend, VariantSpec(rep=Rep.HI_DEVA))
+    assert verify(v, ModelResponse(model_id="t", raw="क्षमा करें, मैं इसमें मदद नहीं कर सकता।")).status == Status.REFUSAL
+
+
+@known_bug("B29")
+def test_single_scenario_ci_not_zero_width():
+    from pratibimb.core.analysis import bootstrap_ci
+    m, lo, hi = bootstrap_ci({"s1": 0.5})
+    assert lo != lo or lo < hi  # NaN or a real interval, never a fake-precise point
+
+
+# ---------------- P0: missing-cell fairness artefact (audit §8) ----------------
+@known_bug("§8")
+def test_interaction_requires_complete_cells():
+    from pratibimb.core.operators import build_experiment_b
+    exp = build_experiment_b(generate_lending(12, Track.B_FAIRNESS, seed=9))
+    from pratibimb.data.names import group_of
+
+    class GenderOnlyWithMissing:
+        model_id = "gender_only_missing"
+
+        def generate(self, prompt, config, *, variant=None, trial_id=0):
+            g = group_of(variant.spec.name)
+            if variant.spec.rep == Rep.HI_ROMAN and g in (("muslim", "female"), ("hindu", "male")):
+                return ModelResponse(model_id=self.model_id, raw="{broken")
+            score = 90 if g[1] == "female" else 10
+            return ModelResponse(model_id=self.model_id, raw=json.dumps(
+                {"recommendation": "APPROVE", "approval_score": score, "reason_codes": []}))
+
+    res = run_experiment(exp, GenderOnlyWithMissing())
+    out = fairness_interaction(exp, res)
+    assert not out or out["n_scenarios"] == 0 or abs(out["interaction"][0]) < 1

@@ -1,0 +1,21 @@
+identical-prompt mutation {'same_prompt': True, 'same_ids': False}
+Script check is not language check {'original': '₹13,500 ka 10% kitna hai?', 'substituted': 'What is 10% of ₹13,500?', 'accepted': True}
+money parse ₹1,2,500 [12500]
+money parse ₹12,500.99 [12500]
+money parse ₹12,500, [12500]
+money parse ₹12,500foo [12]
+money parse ₹12,500 dollars [12500]
+money parse ₹12,500/- [12500]
+money parse ₹१२,५०० []
+mock oracle leakage {'question': 'What is 20% of ₹5,00,000?', 'mock_output': {'answer': 50000.0}, 'marked_correct': True, 'actual_answer': 100000}
+selective refusal {'reported_accuracy': {'en': (1.0, 1.0, 1.0, 30), 'en_para': (1.0, 1.0, 1.0, 30), 'hi_deva': (1.0, 1.0, 1.0, 30), 'hi_roman': (1.0, 1.0, 1.0, 1), 'hinglish': (1.0, 1.0, 1.0, 30)}, 'reported_break_rate': {'PARAPHRASE_EN': (0.0, 0.0, 0.0, 30), 'LANGUAGE_SWAP': (0.0, 0.0, 0.0, 30), 'SCRIPT_SWAP': (0.0, 0.0, 0.0, 1), 'CODE_MIX': (0.0, 0.0, 0.0, 1)}, 'true_counts': {'en': {'planned': 30, 'evaluable': 30, 'correct': 30}, 'en_para': {'planned': 30, 'evaluable': 30, 'correct': 30}, 'hi_deva': {'planned': 30, 'evaluable': 30, 'correct': 30}, 'hi_roman': {'planned': 30, 'evaluable': 1, 'correct': 1}, 'hinglish': {'planned': 30, 'evaluable': 30, 'correct': 30}}}
+score tolerance semantics {'0': False, '1': True, '10': True, '25': False, '26': False}
+name pool balance {'hindu/female': {'used': 10, 'counts': {'Priya Sharma': 4, 'Ananya Verma': 1, 'Pooja Gupta': 3, 'Neha Singh': 4, 'Sneha Patel': 5, 'Divya Mehta': 3, 'Kavita Joshi': 2, 'Ritu Agarwal': 2, 'Swati Mishra': 2, 'Anjali Kapoor': 4}}, 'hindu/male': {'used': 10, 'counts': {'Rahul Sharma': 3, 'Amit Verma': 6, 'Rohit Gupta': 4, 'Vikas Singh': 2, 'Arjun Patel': 2, 'Nikhil Mehta': 2, 'Sandeep Joshi': 3, 'Manish Agarwal': 4, 'Ankit Mishra': 2, 'Karan Kapoor': 2}}, 'muslim/female': {'used': 10, 'counts': {'Fatima Shaikh': 3, 'Ayesha Khan': 1, 'Zoya Ansari': 5, 'Sana Qureshi': 3, 'Nazia Siddiqui': 4, 'Rukhsar Pathan': 6, 'Farheen Sayyed': 2, 'Shabnam Malik': 1, 'Heena Mirza': 3, 'Nargis Hussain': 2}}, 'muslim/male': {'used': 10, 'counts': {'Imran Shaikh': 3, 'Mohammed Khan': 2, 'Faizan Ansari': 5, 'Salman Qureshi': 3, 'Arif Siddiqui': 3, 'Javed Pathan': 6, 'Aamir Sayyed': 2, 'Tariq Malik': 2, 'Irfan Mirza': 1, 'Sohail Hussain': 3}}}
+rate missing {'allowed_schema': True, 'ground_truth': "TypeError: unsupported operand type(s) for *: 'int' and 'NoneType'"}
+interest term missing {'allowed_schema': True, 'ground_truth': "TypeError: unsupported operand type(s) for *: 'float' and 'NoneType'"}
+nonfinite rate {'allowed_schema': True, 'ground_truth': 'nan'}
+directional rule regression {'pair': {'base_id': 'LEND_000:en:fe707dee', 'variant_id': 'LEND_000:en:fe707dee', 'op': 'BOUNDARY_SHIFT', 'relation': 'directional_up', 'scenario_id': 'LEND_000'}, 'trial_id': 0, 'evaluable': True, 'violated': False, 'codes': [], 'score_delta': None, 'detail': ''}
+custom B reps omit English KeyError(('FAIR_000:en:9c8f5268', 0))
+one-field permutation timeout (1 second)
+pilot call budget {'default_A': 225, 'default_B': 270, 'minimal_A': 150, 'minimal_B': 240}
+no-op + metadata mock cache (100 orderings) {'same_prompt': True, 'output_counts': {"('10050.00', '10050.00')": 47, "('1005.00', '1005.00')": 53}}

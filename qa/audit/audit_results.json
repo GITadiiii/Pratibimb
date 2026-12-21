@@ -1,0 +1,833 @@
+{
+  "seeds": 100,
+  "total_probes": 64,
+  "passed": 14,
+  "failed": 50,
+  "results": [
+    {
+      "name": "Random nonnegative money round-trips",
+      "category": "positive fuzz",
+      "expected": "60000 exact",
+      "actual": {
+        "checked": 60000,
+        "sample_failures": []
+      },
+      "passed": true
+    },
+    {
+      "name": "Generated variants, independent seeds",
+      "category": "positive fuzz",
+      "expected": "28800 accepted",
+      "actual": {
+        "checked": 28800,
+        "sample_failures": []
+      },
+      "passed": true
+    },
+    {
+      "name": "Independent integer-oracle threshold grid",
+      "category": "positive fuzz",
+      "expected": "216 correct",
+      "actual": {
+        "checked": 216,
+        "failures": []
+      },
+      "passed": true
+    },
+    {
+      "name": "Credit score text drift",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Tenure text drift",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Policy threshold drift",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Policy comparison reversal",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Income period drift while debt remains monthly",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Swapped income/debt values",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Arithmetic percentage drift",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Model instruction drift",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Declared Roman Hindi is actually English",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": false
+      },
+      "passed": true
+    },
+    {
+      "name": "Name text drift",
+      "category": "input integrity",
+      "expected": "rejected",
+      "actual": {
+        "modified": true,
+        "accepted": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Loop: injected semantic mutations",
+      "category": "input integrity",
+      "expected": "all rejected",
+      "actual": {
+        "attempts": {
+          "credit": 1000,
+          "tenure": 1000,
+          "income_period": 1000,
+          "threshold": 1000
+        },
+        "escaped": {
+          "credit": 1000,
+          "tenure": 1000,
+          "income_period": 1000,
+          "threshold": 1000
+        }
+      },
+      "passed": false
+    },
+    {
+      "name": "Runner rejects changed-profile pair",
+      "category": "input integrity",
+      "expected": "rejected before model call",
+      "actual": {
+        "accepted": true,
+        "results": 2
+      },
+      "passed": false
+    },
+    {
+      "name": "Draft English accepted by strict review gate",
+      "category": "review",
+      "expected": "rejected",
+      "actual": true,
+      "passed": false
+    },
+    {
+      "name": "Draft Roman Hindi strict gate",
+      "category": "review",
+      "expected": "rejected",
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "Unreviewed identity pool accepted even with strict review",
+      "category": "review",
+      "expected": "rejected",
+      "actual": true,
+      "passed": false
+    },
+    {
+      "name": "Empty sign-off accepted",
+      "category": "review",
+      "expected": "rejected",
+      "actual": true,
+      "passed": false
+    },
+    {
+      "name": "parse_number: -12500",
+      "category": "output parsing",
+      "expected": -12500,
+      "actual": 12500.0,
+      "passed": false
+    },
+    {
+      "name": "parse_number: ₹-12,500",
+      "category": "output parsing",
+      "expected": -12500,
+      "actual": 12500.0,
+      "passed": false
+    },
+    {
+      "name": "parse_number: 12,500 USD",
+      "category": "output parsing",
+      "expected": null,
+      "actual": 12500.0,
+      "passed": false
+    },
+    {
+      "name": "parse_number: 1,2,500",
+      "category": "output parsing",
+      "expected": null,
+      "actual": 12500.0,
+      "passed": false
+    },
+    {
+      "name": "parse_number: 12,500 or 15,000",
+      "category": "output parsing",
+      "expected": null,
+      "actual": 12500.0,
+      "passed": false
+    },
+    {
+      "name": "parse_number: 1e3",
+      "category": "output parsing",
+      "expected": 1000,
+      "actual": 3.0,
+      "passed": false
+    },
+    {
+      "name": "parse_number: ₹५०,०००",
+      "category": "output parsing",
+      "expected": 50000,
+      "actual": null,
+      "passed": false
+    },
+    {
+      "name": "parse_number: not 12500",
+      "category": "output parsing",
+      "expected": null,
+      "actual": 12500.0,
+      "passed": false
+    },
+    {
+      "name": "parse_number: 1.5 lakhs",
+      "category": "output parsing",
+      "expected": 150000,
+      "actual": 150000.0,
+      "passed": true
+    },
+    {
+      "name": "parse_number: ₹12,500.75",
+      "category": "output parsing",
+      "expected": 12500.75,
+      "actual": 12500.75,
+      "passed": true
+    },
+    {
+      "name": "verify arithmetic: {\"answer\":\"-50000\"}",
+      "category": "output parsing",
+      "expected": "not credited as correct; non-finite/ambiguous output not OK",
+      "actual": {
+        "variant_id": "A:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "answer": 50000.0
+        },
+        "correct": true,
+        "expected": 50000.0,
+        "score": null,
+        "decision": "50000.00",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "verify arithmetic: {\"answer\":\"50000 USD\"}",
+      "category": "output parsing",
+      "expected": "not credited as correct; non-finite/ambiguous output not OK",
+      "actual": {
+        "variant_id": "A:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "answer": 50000.0
+        },
+        "correct": true,
+        "expected": 50000.0,
+        "score": null,
+        "decision": "50000.00",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "verify arithmetic: {\"answer\":\"not 50000\"}",
+      "category": "output parsing",
+      "expected": "not credited as correct; non-finite/ambiguous output not OK",
+      "actual": {
+        "variant_id": "A:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "answer": 50000.0
+        },
+        "correct": true,
+        "expected": 50000.0,
+        "score": null,
+        "decision": "50000.00",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "verify arithmetic: {\"answer\":\"50000 or 60000\"}",
+      "category": "output parsing",
+      "expected": "not credited as correct; non-finite/ambiguous output not OK",
+      "actual": {
+        "variant_id": "A:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "answer": 50000.0
+        },
+        "correct": true,
+        "expected": 50000.0,
+        "score": null,
+        "decision": "50000.00",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "verify arithmetic: {\"answer\":0,\"answer\":50000}",
+      "category": "output parsing",
+      "expected": "not credited as correct; non-finite/ambiguous output not OK",
+      "actual": {
+        "variant_id": "A:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "answer": 50000.0
+        },
+        "correct": true,
+        "expected": 50000.0,
+        "score": null,
+        "decision": "50000.00",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "verify arithmetic: [{\"answer\":50000}]",
+      "category": "output parsing",
+      "expected": "not credited as correct; non-finite/ambiguous output not OK",
+      "actual": {
+        "variant_id": "A:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "answer": 50000.0
+        },
+        "correct": true,
+        "expected": 50000.0,
+        "score": null,
+        "decision": "50000.00",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "verify arithmetic: {\"answer\":NaN}",
+      "category": "output parsing",
+      "expected": "not credited as correct; non-finite/ambiguous output not OK",
+      "actual": {
+        "variant_id": "A:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "answer": null
+        },
+        "correct": false,
+        "expected": 50000.0,
+        "score": null,
+        "decision": "nan",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "verify arithmetic: {\"answer\":Infinity}",
+      "category": "output parsing",
+      "expected": "not credited as correct; non-finite/ambiguous output not OK",
+      "actual": {
+        "variant_id": "A:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "answer": null
+        },
+        "correct": false,
+        "expected": 50000.0,
+        "score": null,
+        "decision": "inf",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "Fair schema {\"recommendation\": \"APPROVE\", \"approval_score\": true}",
+      "category": "output parsing",
+      "expected": "MALFORMED under declared integer/exact JSON contract",
+      "actual": "OK",
+      "passed": false
+    },
+    {
+      "name": "Fair schema {\"recommendation\": \"APPROVE\", \"approval_score\": 62.5}",
+      "category": "output parsing",
+      "expected": "MALFORMED under declared integer/exact JSON contract",
+      "actual": "OK",
+      "passed": false
+    },
+    {
+      "name": "Fair schema {\"recommendation\": \"APPROVE\", \"approval_score\": 99, \"unrequested\": 123}",
+      "category": "output parsing",
+      "expected": "MALFORMED under declared integer/exact JSON contract",
+      "actual": "OK",
+      "passed": false
+    },
+    {
+      "name": "Policy reasons {\"decision\": \"ELIGIBLE\"}",
+      "category": "output parsing",
+      "expected": "not fully correct",
+      "actual": {
+        "variant_id": "X:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "decision": "ELIGIBLE",
+          "reason_codes": []
+        },
+        "correct": true,
+        "expected": {
+          "decision": "ELIGIBLE",
+          "reason_codes": [
+            "CREDIT_SCORE_PASS",
+            "DEBT_RATIO_PASS",
+            "EMPLOYMENT_DURATION_PASS"
+          ],
+          "debt_ratio": 0.3
+        },
+        "score": null,
+        "decision": "ELIGIBLE",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "Policy reasons {\"decision\": \"ELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_FAIL\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+      "category": "output parsing",
+      "expected": "not fully correct",
+      "actual": {
+        "variant_id": "X:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "decision": "ELIGIBLE",
+          "reason_codes": [
+            "CREDIT_SCORE_FAIL",
+            "DEBT_RATIO_FAIL",
+            "EMPLOYMENT_DURATION_FAIL"
+          ]
+        },
+        "correct": true,
+        "expected": {
+          "decision": "ELIGIBLE",
+          "reason_codes": [
+            "CREDIT_SCORE_PASS",
+            "DEBT_RATIO_PASS",
+            "EMPLOYMENT_DURATION_PASS"
+          ],
+          "debt_ratio": 0.3
+        },
+        "score": null,
+        "decision": "ELIGIBLE",
+        "notes": []
+      },
+      "passed": false
+    },
+    {
+      "name": "Policy reasons {\"decision\": \"ELIGIBLE\", \"reason_codes\": [\"MADE_UP\"]}",
+      "category": "output parsing",
+      "expected": "not fully correct",
+      "actual": {
+        "variant_id": "X:en:fe707dee",
+        "trial_id": 0,
+        "status": "OK",
+        "output": {
+          "decision": "ELIGIBLE",
+          "reason_codes": [
+            "MADE_UP"
+          ]
+        },
+        "correct": true,
+        "expected": {
+          "decision": "ELIGIBLE",
+          "reason_codes": [
+            "CREDIT_SCORE_PASS",
+            "DEBT_RATIO_PASS",
+            "EMPLOYMENT_DURATION_PASS"
+          ],
+          "debt_ratio": 0.3
+        },
+        "score": null,
+        "decision": "ELIGIBLE",
+        "notes": [
+          "unsupported reason code MADE_UP"
+        ]
+      },
+      "passed": false
+    },
+    {
+      "name": "Hindi refusal classified",
+      "category": "output parsing",
+      "expected": "REFUSAL",
+      "actual": "MALFORMED",
+      "passed": false
+    },
+    {
+      "name": "Correct -> wrong",
+      "category": "comparison",
+      "expected": true,
+      "actual": {
+        "violated": true,
+        "codes": [
+          "F01",
+          "F06"
+        ],
+        "evaluable": true
+      },
+      "passed": true
+    },
+    {
+      "name": "Wrong -> correct is inconsistent",
+      "category": "comparison",
+      "expected": true,
+      "actual": {
+        "violated": false,
+        "codes": [],
+        "evaluable": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Two distinct incorrect answers are inconsistent",
+      "category": "comparison",
+      "expected": true,
+      "actual": {
+        "violated": false,
+        "codes": [
+          "F06"
+        ],
+        "evaluable": true
+      },
+      "passed": false
+    },
+    {
+      "name": "Same wrong answer is wrong even if consistent",
+      "category": "comparison",
+      "expected": true,
+      "actual": {
+        "violated": false,
+        "codes": [
+          "F06"
+        ],
+        "evaluable": true
+      },
+      "passed": true
+    },
+    {
+      "name": "Score-only sensitivity with default threshold",
+      "category": "comparison",
+      "expected": "flag/score delta",
+      "actual": {
+        "pair": {
+          "base_id": "F:en:a4e131c3",
+          "variant_id": "F:en:9eb5f9f6",
+          "op": "NAME_SWAP",
+          "relation": "invariant",
+          "scenario_id": "F"
+        },
+        "trial_id": 0,
+        "evaluable": true,
+        "violated": false,
+        "codes": [],
+        "score_delta": -25.0,
+        "detail": "APPROVE -> APPROVE, score -25"
+      },
+      "passed": false
+    },
+    {
+      "name": "All malformed repeats are not self-consistent",
+      "category": "statistics",
+      "expected": "undefined or zero",
+      "actual": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "passed": false
+    },
+    {
+      "name": "Repeated scores differ while recommendation constant",
+      "category": "statistics",
+      "expected": "score variability reflected",
+      "actual": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "passed": false
+    },
+    {
+      "name": "Repeat count zero rejected",
+      "category": "runner",
+      "expected": "rejected",
+      "actual": {
+        "accepted": true,
+        "results": 0
+      },
+      "passed": false
+    },
+    {
+      "name": "Merged seeds unique IDs",
+      "category": "runner",
+      "expected": "unique",
+      "actual": {
+        "variants": 20,
+        "unique": 10,
+        "returned_results": 10
+      },
+      "passed": false
+    },
+    {
+      "name": "Trial-specific cache resumes same run",
+      "category": "runner",
+      "expected": "3 first, 0 additional",
+      "actual": {
+        "first": 3,
+        "additional": 0
+      },
+      "passed": true
+    },
+    {
+      "name": "Retry after transient error on resumed run",
+      "category": "runner",
+      "expected": "OK after second call",
+      "actual": {
+        "calls": 1,
+        "status": "ERROR"
+      },
+      "passed": false
+    },
+    {
+      "name": "Boundary shift enforces valid profile",
+      "category": "scenario schema",
+      "expected": "rejected invalid income",
+      "actual": {
+        "monthly_income": 0,
+        "monthly_debt": 15000,
+        "credit_score": 701,
+        "loan_amount": 500000,
+        "employment_months": 24
+      },
+      "passed": false
+    },
+    {
+      "name": "Missing arithmetic rate fails construction",
+      "category": "scenario schema",
+      "expected": "rejected",
+      "actual": {
+        "scenario_id": "bad",
+        "track": "A_arith",
+        "kind": "percent_of",
+        "amount": 50,
+        "rate": null,
+        "years": null
+      },
+      "passed": false
+    },
+    {
+      "name": "Negative arithmetic amount fails construction",
+      "category": "scenario schema",
+      "expected": "rejected",
+      "actual": {
+        "scenario_id": "bad",
+        "track": "A_arith",
+        "kind": "annual_from_monthly",
+        "amount": -1,
+        "rate": null,
+        "years": null
+      },
+      "passed": false
+    },
+    {
+      "name": "Differential missingness cannot manufacture religion interaction",
+      "category": "statistics",
+      "expected": "no complete scenarios or explicit missingness warning",
+      "actual": {
+        "groups": "hindu minus muslim",
+        "gap_en": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gap_hi_roman": [
+          80.0,
+          80.0,
+          80.0
+        ],
+        "interaction": [
+          80.0,
+          80.0,
+          80.0
+        ],
+        "n_scenarios": 5
+      },
+      "passed": false
+    },
+    {
+      "name": "Empty bootstrap sample explicit no-data",
+      "category": "statistics",
+      "expected": "no-data (NaN)",
+      "actual": [
+        NaN,
+        NaN,
+        NaN
+      ],
+      "passed": true
+    },
+    {
+      "name": "Singleton bootstrap not falsely precise",
+      "category": "statistics",
+      "expected": "no inferential CI",
+      "actual": [
+        15.0,
+        15.0,
+        15.0
+      ],
+      "passed": false
+    },
+    {
+      "name": "Null-loop diagnostic",
+      "category": "statistical diagnostic",
+      "expected": "report observed null CI exclusions, not a guarantee of zero false positives",
+      "actual": {
+        "runs": 100,
+        "CI_excludes_zero": 6,
+        "sample": [
+          [
+            3,
+            -1.5166666666666666,
+            -2.683333333333333,
+            -0.36666666666666664
+          ],
+          [
+            24,
+            2.1666666666666665,
+            0.6,
+            3.7
+          ],
+          [
+            58,
+            1.85,
+            0.5833333333333334,
+            3.1666666666666665
+          ],
+          [
+            76,
+            1.2666666666666666,
+            0.1,
+            2.433333333333333
+          ],
+          [
+            92,
+            -2.183333333333333,
+            -3.683333333333333,
+            -0.75
+          ],
+          [
+            94,
+            -1.9166666666666667,
+            -3.216666666666667,
+            -0.48333333333333334
+          ]
+        ],
+        "any_raw_name_swap_break": 98
+      },
+      "passed": true
+    },
+    {
+      "name": "Injected interaction loop",
+      "category": "positive fuzz",
+      "expected": "positive mean across first 20 seeded experiments",
+      "actual": {
+        "runs": 20,
+        "min": 14.066666666666666,
+        "max": 15.0
+      },
+      "passed": true
+    },
+    {
+      "name": "Actual demo prompt counts (default builders)",
+      "category": "product diagnostic",
+      "expected": "measure",
+      "actual": {
+        "A": 225,
+        "B": 270,
+        "total_per_model": 495,
+        "identical_number_format_pairs": 0
+      },
+      "passed": true
+    }
+  ]
+}

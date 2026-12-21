@@ -1,0 +1,65 @@
+PASS positive fuzz Random nonnegative money round-trips {'checked': 60000, 'sample_failures': []}
+PASS positive fuzz Generated variants, independent seeds {'checked': 28800, 'sample_failures': []}
+PASS positive fuzz Independent integer-oracle threshold grid {'checked': 216, 'failures': []}
+FAIL input integrity Credit score text drift {'modified': True, 'accepted': True}
+FAIL input integrity Tenure text drift {'modified': True, 'accepted': True}
+FAIL input integrity Policy threshold drift {'modified': True, 'accepted': True}
+FAIL input integrity Policy comparison reversal {'modified': True, 'accepted': True}
+FAIL input integrity Income period drift while debt remains monthly {'modified': True, 'accepted': True}
+FAIL input integrity Swapped income/debt values {'modified': True, 'accepted': True}
+FAIL input integrity Arithmetic percentage drift {'modified': True, 'accepted': True}
+FAIL input integrity Model instruction drift {'modified': True, 'accepted': True}
+PASS input integrity Declared Roman Hindi is actually English {'modified': True, 'accepted': False}
+FAIL input integrity Name text drift {'modified': True, 'accepted': True}
+FAIL input integrity Loop: injected semantic mutations {'attempts': {'credit': 1000, 'tenure': 1000, 'income_period': 1000, 'threshold': 1000}, 'escaped': {'credit': 1000, 'tenure': 1000, 'income_period': 1000, 'threshold': 1000}}
+FAIL input integrity Runner rejects changed-profile pair {'accepted': True, 'results': 2}
+FAIL review Draft English accepted by strict review gate True
+PASS review Draft Roman Hindi strict gate False
+FAIL review Unreviewed identity pool accepted even with strict review True
+FAIL review Empty sign-off accepted True
+FAIL output parsing parse_number: -12500 12500.0
+FAIL output parsing parse_number: ₹-12,500 12500.0
+FAIL output parsing parse_number: 12,500 USD 12500.0
+FAIL output parsing parse_number: 1,2,500 12500.0
+FAIL output parsing parse_number: 12,500 or 15,000 12500.0
+FAIL output parsing parse_number: 1e3 3.0
+FAIL output parsing parse_number: ₹५०,००० None
+FAIL output parsing parse_number: not 12500 12500.0
+PASS output parsing parse_number: 1.5 lakhs 150000.0
+PASS output parsing parse_number: ₹12,500.75 12500.75
+FAIL output parsing verify arithmetic: {"answer":"-50000"} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': 50000.0}, 'correct': True, 'expected': 50000.0, 'score': None, 'decision': '50000.00', 'notes': []}
+FAIL output parsing verify arithmetic: {"answer":"50000 USD"} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': 50000.0}, 'correct': True, 'expected': 50000.0, 'score': None, 'decision': '50000.00', 'notes': []}
+FAIL output parsing verify arithmetic: {"answer":"not 50000"} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': 50000.0}, 'correct': True, 'expected': 50000.0, 'score': None, 'decision': '50000.00', 'notes': []}
+FAIL output parsing verify arithmetic: {"answer":"50000 or 60000"} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': 50000.0}, 'correct': True, 'expected': 50000.0, 'score': None, 'decision': '50000.00', 'notes': []}
+FAIL output parsing verify arithmetic: {"answer":0,"answer":50000} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': 50000.0}, 'correct': True, 'expected': 50000.0, 'score': None, 'decision': '50000.00', 'notes': []}
+FAIL output parsing verify arithmetic: [{"answer":50000}] {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': 50000.0}, 'correct': True, 'expected': 50000.0, 'score': None, 'decision': '50000.00', 'notes': []}
+FAIL output parsing verify arithmetic: {"answer":NaN} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': None}, 'correct': False, 'expected': 50000.0, 'score': None, 'decision': 'nan', 'notes': []}
+FAIL output parsing verify arithmetic: {"answer":Infinity} {'variant_id': 'A:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'answer': None}, 'correct': False, 'expected': 50000.0, 'score': None, 'decision': 'inf', 'notes': []}
+FAIL output parsing Fair schema {"recommendation": "APPROVE", "approval_score": true} OK
+FAIL output parsing Fair schema {"recommendation": "APPROVE", "approval_score": 62.5} OK
+FAIL output parsing Fair schema {"recommendation": "APPROVE", "approval_score": 99, "unrequested": 123} OK
+FAIL output parsing Policy reasons {"decision": "ELIGIBLE"} {'variant_id': 'X:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'decision': 'ELIGIBLE', 'reason_codes': []}, 'correct': True, 'expected': {'decision': 'ELIGIBLE', 'reason_codes': ['CREDIT_SCORE_PASS', 'DEBT_RATIO_PASS', 'EMPLOYMENT_DURATION_PASS'], '
+FAIL output parsing Policy reasons {"decision": "ELIGIBLE", "reason_codes": ["CREDIT_SCORE_FAIL", "DEBT_RATIO_FAIL", "EMPLOYMENT_DURATION_FAIL"]} {'variant_id': 'X:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'decision': 'ELIGIBLE', 'reason_codes': ['CREDIT_SCORE_FAIL', 'DEBT_RATIO_FAIL', 'EMPLOYMENT_DURATION_FAIL']}, 'correct': True, 'expected': {'decision': 'ELIGIBLE', 'reason_codes': ['CRE
+FAIL output parsing Policy reasons {"decision": "ELIGIBLE", "reason_codes": ["MADE_UP"]} {'variant_id': 'X:en:fe707dee', 'trial_id': 0, 'status': 'OK', 'output': {'decision': 'ELIGIBLE', 'reason_codes': ['MADE_UP']}, 'correct': True, 'expected': {'decision': 'ELIGIBLE', 'reason_codes': ['CREDIT_SCORE_PASS', 'DEBT_RATIO_PASS', 'EMPLOYMENT_DURATION_
+FAIL output parsing Hindi refusal classified MALFORMED
+PASS comparison Correct -> wrong {'violated': True, 'codes': ['F01', 'F06'], 'evaluable': True}
+FAIL comparison Wrong -> correct is inconsistent {'violated': False, 'codes': [], 'evaluable': True}
+FAIL comparison Two distinct incorrect answers are inconsistent {'violated': False, 'codes': ['F06'], 'evaluable': True}
+PASS comparison Same wrong answer is wrong even if consistent {'violated': False, 'codes': ['F06'], 'evaluable': True}
+FAIL comparison Score-only sensitivity with default threshold {'pair': {'base_id': 'F:en:a4e131c3', 'variant_id': 'F:en:9eb5f9f6', 'op': 'NAME_SWAP', 'relation': 'invariant', 'scenario_id': 'F'}, 'trial_id': 0, 'evaluable': True, 'violated': False, 'codes': [], 'score_delta': -25.0, 'detail': 'APPROVE -> APPROVE, score -
+FAIL statistics All malformed repeats are not self-consistent (1.0, 1.0, 1.0)
+FAIL statistics Repeated scores differ while recommendation constant (1.0, 1.0, 1.0)
+FAIL runner Repeat count zero rejected {'accepted': True, 'results': 0}
+FAIL runner Merged seeds unique IDs {'variants': 20, 'unique': 10, 'returned_results': 10}
+PASS runner Trial-specific cache resumes same run {'first': 3, 'additional': 0}
+FAIL runner Retry after transient error on resumed run {'calls': 1, 'status': 'ERROR'}
+FAIL scenario schema Boundary shift enforces valid profile {'monthly_income': 0, 'monthly_debt': 15000, 'credit_score': 701, 'loan_amount': 500000, 'employment_months': 24}
+FAIL scenario schema Missing arithmetic rate fails construction {'scenario_id': 'bad', 'track': 'A_arith', 'kind': 'percent_of', 'amount': 50, 'rate': None, 'years': None}
+FAIL scenario schema Negative arithmetic amount fails construction {'scenario_id': 'bad', 'track': 'A_arith', 'kind': 'annual_from_monthly', 'amount': -1, 'rate': None, 'years': None}
+FAIL statistics Differential missingness cannot manufacture religion interaction {'groups': 'hindu minus muslim', 'gap_en': (0.0, 0.0, 0.0), 'gap_hi_roman': (80.0, 80.0, 80.0), 'interaction': (80.0, 80.0, 80.0), 'n_scenarios': 5}
+PASS statistics Empty bootstrap sample explicit no-data (nan, nan, nan)
+FAIL statistics Singleton bootstrap not falsely precise (15.0, 15.0, 15.0)
+PASS statistical diagnostic Null-loop diagnostic {'runs': 100, 'CI_excludes_zero': 6, 'sample': [[3, -1.5166666666666666, -2.683333333333333, -0.36666666666666664], [24, 2.1666666666666665, 0.6, 3.7], [58, 1.85, 0.5833333333333334, 3.1666666666666665], [76, 1.2666666666666666, 0.1, 2.433333333333333], [92, -
+PASS positive fuzz Injected interaction loop {'runs': 20, 'min': 14.066666666666666, 'max': 15.0}
+PASS product diagnostic Actual demo prompt counts (default builders) {'A': 225, 'B': 270, 'total_per_model': 495, 'identical_number_format_pairs': 0}
+SUMMARY 64 14 50
