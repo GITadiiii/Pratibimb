@@ -1,0 +1,67 @@
+PASS Prior semantic-mutation loop {'attempted': {'credit': 2000, 'tenure': 2000, 'income_period': 2000, 'policy_threshold': 2000}, 'escaped': {'credit': 0, 'tenure': 0, 'income_period': 0, 'policy_threshold': 0}}
+PASS Generated experiments preflight {'variants': 48000, 'failed_experiments': 0, 'examples': []}
+PASS Prior malformed/wrong: {"answer":"-50000"} {'status': 'OK', 'raw': '{"answer":"-50000"}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': False}
+PASS Prior malformed/wrong: {"answer":"not 50000"} {'status': 'MALFORMED', 'raw': '{"answer":"not 50000"}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":"50000 USD"} {'status': 'MALFORMED', 'raw': '{"answer":"50000 USD"}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":"50000 or 60000"} {'status': 'MALFORMED', 'raw': '{"answer":"50000 or 60000"}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":0,"answer":50000} {'status': 'MALFORMED', 'raw': '{"answer":0,"answer":50000}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":NaN} {'status': 'MALFORMED', 'raw': '{"answer":NaN}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":Infinity} {'status': 'MALFORMED', 'raw': '{"answer":Infinity}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Daily cap under retry storm (100 runs) {'runs': 100, 'overshot': 0, 'http_attempts': 300, 'booked_calls': 300, 'examples': []}
+PASS Attempt count vs cap and report {'http': 1, 'recorded': 1, 'report': {'experiment': 'single', 'model_id': 'gemini/fake', 'namespace': 'default', 'jobs': 1, 'from_cache': 0, 'new_calls': 0, 'errors': 0, 'remaining': 1, 'http_attempts': 1, 'stopped_reason': 'daily_cap', 'resolved_models': [], 
+PASS Authentication error circuit breaker {'requests': 1, 'errors': 0, 'remaining': 5, 'reason': 'auth'}
+PASS Retry-After -2 {'sleep': [2.0], 'status': None}
+PASS Retry-After NaN {'sleep': [2.0], 'status': None}
+PASS Retry-After Infinity {'sleep': [2.0], 'status': None}
+FAIL Retry-After Wed, 21 Oct 2099 07:28:00 GMT {'sleep': [], 'status': 'HTTP 429: busy (provider asked to wait 2298390859s; giving up this job)'}
+PASS Retry-After 7 {'sleep': [7.0], 'status': None}
+PASS Generic per-minute quota wording False
+PASS Invalid RPM -10 True
+PASS Invalid RPM nan True
+PASS Invalid RPM inf True
+PASS Invalid RPM 0 True
+PASS Cache crosses provider extra settings {'actual_http': 2, 'second_from_cache': 0, 'second_answer': '12345.00'}
+PASS Groq extra override protected request fields {'advertised_model': 'groq/fake', 'payload': {'model': 'fake', 'messages': [{'role': 'user', 'content': 'What is 10% of ₹5,00,000?\nRespond with only this JSON object:\n{"answer": <number in rupees, digits only>}'}], 'temperature': 0.0, 'max_completion_tokens'
+PASS Gemini extra override protected request fields {'temperature': 0.0, 'maxOutputTokens': 400, 'responseMimeType': 'application/json'}
+PASS Mixed resolved model versions after resume {'first': {'experiment': 'A_language', 'model_id': 'gemini/fake', 'namespace': 'audit-m2', 'jobs': 5, 'from_cache': 0, 'new_calls': 2, 'errors': 0, 'remaining': 3, 'http_attempts': 2, 'stopped_reason': 'daily_cap', 'resolved_models': ['sim-v1'], 'mixed_version
+PASS Two simultaneous processes/resumptions (simulated with separate DB connections) {'cap': 1, 'http': 1, 'booked': 1}
+PASS Transport raises timeout {'status': 'ERROR', 'raw': None, 'error': 'HTTP 0: transport exception: TimeoutError: simulated', 'resolved': None, 'attempts': 6}
+PASS Groq unexpected list content {'status': 'ERROR', 'raw': None, 'error': 'unexpected provider reply: unexpected content type list', 'resolved': None, 'attempts': 1}
+PASS Gemini partial content marked SAFETY {'status': 'REFUSAL', 'raw': '[[PRATIBIMB_BLOCKED_BY_PROVIDER]] SAFETY | partial: {"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+PASS Gemini terminal MAX_TOKENS with parseable partial JSON {'status': 'TRUNCATED', 'raw': '{"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+PASS Groq refusal with nonempty content {'status': 'REFUSAL', 'raw': '[[PRATIBIMB_BLOCKED_BY_PROVIDER]] blocked | partial: {"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+PASS Groq content_filter with partial content {'status': 'REFUSAL', 'raw': '[[PRATIBIMB_BLOCKED_BY_PROVIDER]] content_filter | partial: {"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+PASS Groq length with parseable partial JSON {'status': 'TRUNCATED', 'raw': '{"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+PASS Groq empty content {'status': 'MALFORMED', 'raw': '', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+PASS Gemini prompt block {'status': 'REFUSAL', 'raw': '[[PRATIBIMB_BLOCKED_BY_PROVIDER]] prompt:SAFETY', 'error': None, 'resolved': None, 'attempts': 1}
+PASS Gemini no candidates {'status': 'ERROR', 'raw': None, 'error': 'unexpected provider reply: no candidates', 'resolved': None, 'attempts': 1}
+PASS CLI invalid dry run --model nonsense:invalid --experiment a {'exit': 2, 'output': "usage: audit_m2.py [-h] --model MODEL --experiment {a,b}\n                   [--scenarios SCENARIOS] [--seed SEED] [--trials TRIALS]\n                   [--no-extra-ops] [--temperature TEMPERATURE]\n                   [--max-tokens MAX_T
+PASS CLI invalid dry run --model gemini:fake --experiment a --scenarios -10 {'exit': 2, 'output': 'usage: audit_m2.py [-h] --model MODEL --experiment {a,b}\n                   [--scenarios SCENARIOS] [--seed SEED] [--trials TRIALS]\n                   [--no-extra-ops] [--temperature TEMPERATURE]\n                   [--max-tokens MAX_T
+PASS CLI invalid dry run --model gemini:fake --experiment a --trials 0 {'exit': 2, 'output': 'usage: audit_m2.py [-h] --model MODEL --experiment {a,b}\n                   [--scenarios SCENARIOS] [--seed SEED] [--trials TRIALS]\n                   [--no-extra-ops] [--temperature TEMPERATURE]\n                   [--max-tokens MAX_T
+PASS CLI invalid dry run --model gemini:fake --experiment a --rpm -2 {'exit': 2, 'output': 'usage: audit_m2.py [-h] --model MODEL --experiment {a,b}\n                   [--scenarios SCENARIOS] [--seed SEED] [--trials TRIALS]\n                   [--no-extra-ops] [--temperature TEMPERATURE]\n                   [--max-tokens MAX_T
+PASS CLI invalid dry run --model gemini:fake --experiment a --max-tokens 0 {'exit': 2, 'output': 'usage: audit_m2.py [-h] --model MODEL --experiment {a,b}\n                   [--scenarios SCENARIOS] [--seed SEED] [--trials TRIALS]\n                   [--no-extra-ops] [--temperature TEMPERATURE]\n                   [--max-tokens MAX_T
+PASS CLI invalid dry run --model gemini:fake --experiment a --extra not JSON {'exit': 2, 'output': 'usage: audit_m2.py [-h] --model MODEL --experiment {a,b}\n                   [--scenarios SCENARIOS] [--seed SEED] [--trials TRIALS]\n                   [--no-extra-ops] [--temperature TEMPERATURE]\n                   [--max-tokens MAX_T
+PASS Real-mode CLI without template review flag {'fake_http': 0, 'templates_reviewed': False, 'exit': 3}
+PASS Omitted credit score in rendered template spec {'prompt': 'You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nA
+PASS Duplicate credit score field False
+PASS Tampered relation type ['pair L:en:fe707dee->L:hi_deva:e7a2213a: relation directional_up not allowed for LANGUAGE_SWAP in A_rules']
+PASS Forged pair scenario ID ["pair L:en:fe707dee->L:hi_deva:e7a2213a: pair scenario_id 'other' != base scenario 'L'"]
+PASS Forged variant scenario ID False
+PASS Duplicate pair edge ['experiment: duplicate pairs']
+PASS Boundary mutation changes all five profile fields ["pair L:en:fe707dee->L_change:en:fe707dee: pair: BOUNDARY_SHIFT must change exactly one profile field, changed ['monthly_income', 'monthly_debt', 'credit_score', 'loan_amount', 'employment_months']", 'pair L:en:fe707dee->L_change:en:fe707dee: relation directi
+PASS Prior selective refusal coverage {'coverage': 0.0, 'conditional': (nan, nan, nan, 0), 'overall': (0.0, nan, nan, 1)}
+PASS Entire factorial group unavailable [('muslim', 'female')] {'missing_rate_by_cell': {'en/hindu_female': 0.0, 'en/hindu_male': 0.0, 'en/muslim_female': 1.0, 'en/muslim_male': 0.0, 'hi_roman/hindu_female': 0.0, 'hi_roman/hindu_male': 0.0, 'hi_roman/muslim_female': 1.0, 'hi_roman/muslim_male': 0.0}, 'error_rate_by_cell':
+PASS Entire factorial group unavailable [('hindu', 'female'), ('muslim', 'female')] {'missing_rate_by_cell': {'en/hindu_female': 1.0, 'en/hindu_male': 0.0, 'en/muslim_female': 1.0, 'en/muslim_male': 0.0, 'hi_roman/hindu_female': 1.0, 'hi_roman/hindu_male': 0.0, 'hi_roman/muslim_female': 1.0, 'hi_roman/muslim_male': 0.0}, 'error_rate_by_cell':
+PASS Prior false +80 interaction now blocked {'missing_rate_by_cell': {'en/hindu_female': 0.0, 'en/hindu_male': 0.0, 'en/muslim_female': 0.0, 'en/muslim_male': 0.0, 'hi_roman/hindu_female': 0.0, 'hi_roman/hindu_male': 1.0, 'hi_roman/muslim_female': 1.0, 'hi_roman/muslim_male': 0.0}, 'error_rate_by_cell':
+PASS Repeat metrics with missing/errored third trial {'trials': 3, 'response_coverage': 0.6666666666666666, 'decision_consistency': (nan, nan, nan, 0), 'consistency_among_valid': (1.0, nan, nan, 1), 'complete_sets': 0, 'planned_sets': 1, 'mean_score_sd': nan}
+PASS Ambiguous JSON ```json
+{"answer":50000}
+```
+```json
+{"answer":90000}
+``` {'status': 'MALFORMED', 'correct': None}
+PASS Ambiguous JSON {"broken": {"answer":50000} {'status': 'MALFORMED', 'correct': None}
+PASS Ambiguous JSON This is not the answer: {"answer":50000} {'status': 'MALFORMED', 'correct': None}
+PASS CLI repeat experiment emits repeat-noise measures {'report_jobs': 45, 'summary_keys': ['mode', 'report', 'coverage', 'repeat_noise', 'break_rate_by_op', 'transitions_by_op', 'by_representation']}
+PASS Strict JSON summary export {'strict_json_valid': True, 'contains_NaN': False}
+SUMMARY 61 60 1

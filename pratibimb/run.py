@@ -1,9 +1,13 @@
 """Command-line runner.
 
-Dry run (default, no API calls) — shows exactly how many calls a run would make:
+Dry run (default, no API calls) — validates every setting and shows how many calls a run would make:
     python -m pratibimb.run --model gemini:<model-id> --experiment a --scenarios 30
 
-Real run (needs --yes and a key in your local .env):
+Two real-run modes (both need --yes and a key in your local .env):
+  --mode smoke      connector check: unreviewed templates allowed, hard limit of --smoke-limit HTTP attempts
+                    (default 12), results labelled SMOKE and never valid as findings
+  --mode benchmark  (default) research run: every template and the name pools must be human-reviewed
+    python -m pratibimb.run --model gemini:<model-id> --experiment a --scenarios 2 --no-extra-ops --mode smoke --yes
     python -m pratibimb.run --model gemini:<model-id> --experiment a --scenarios 30 --rpm 8 --yes
 
 Resume after a quota stop: rerun the identical command (same --cache and --namespace).
@@ -15,13 +19,60 @@ import argparse
 import json
 import sys
 
-from .core.adapters import load_env, make_adapter
+import math
+
+from .core.adapters import GeminiAdapter, GroqAdapter, load_env, make_adapter
 from .core.analysis import (accuracy_by_rep, break_rate_by_op, coverage, fairness_interaction, pair_results,
-                            transitions_by_op)
+                            repeat_metrics, to_strict_json, transitions_by_op)
 from .core.models import GenConfig
 from .core.operators import build_experiment_a, build_experiment_b
 from .core.runner import ResponseCache, plan, run_with_report
 from .core.scenarios import Track, generate_arith, generate_lending
+
+
+PROVIDERS = {"gemini": GeminiAdapter, "groq": GroqAdapter}
+
+
+def validate_args(ap, a) -> dict | None:
+    """Reject bad settings with a non-zero exit, in dry runs too. Returns the parsed --extra dict."""
+    provider, _, mid = a.model.partition(":")
+    if provider not in (*PROVIDERS, "mock") or not mid:
+        ap.error(f"--model must be gemini:<id>, groq:<id> or mock:<name>, got {a.model!r}")
+    if provider == "mock":
+        try:
+            make_adapter(a.model)
+        except ValueError as e:
+            ap.error(str(e))
+    if a.scenarios < 1:
+        ap.error("--scenarios must be >= 1")
+    if a.trials < 1:
+        ap.error("--trials must be >= 1")
+    if a.max_tokens < 1:
+        ap.error("--max-tokens must be >= 1")
+    if a.concurrency < 1:
+        ap.error("--concurrency must be >= 1")
+    if a.daily_cap is not None and a.daily_cap < 1:
+        ap.error("--daily-cap must be >= 1")
+    if a.smoke_limit < 1:
+        ap.error("--smoke-limit must be >= 1")
+    if not (math.isfinite(a.temperature) and 0 <= a.temperature <= 2):
+        ap.error("--temperature must be between 0 and 2")
+    if a.rpm is not None and not (math.isfinite(a.rpm) and a.rpm > 0):
+        ap.error("--rpm must be a finite number > 0")
+    extra = None
+    if a.extra is not None:
+        try:
+            extra = json.loads(a.extra)
+        except json.JSONDecodeError as e:
+            ap.error(f"--extra is not valid JSON: {e}")
+        if not isinstance(extra, dict):
+            ap.error("--extra must be a JSON object")
+        if provider in PROVIDERS:
+            bad = sorted(set(extra) - PROVIDERS[provider].allowed_extra)
+            if bad:
+                ap.error(f"--extra keys {bad} are reserved or unsupported for {provider}; "
+                         f"allowed: {sorted(PROVIDERS[provider].allowed_extra)}")
+    return extra
 
 
 def build(args):
@@ -33,18 +84,32 @@ def build(args):
     return build_experiment_b(generate_lending(args.scenarios, Track.B_FAIRNESS, seed=args.seed))
 
 
+def _pct(x):
+    return "n/a" if x is None else f"{x:.0%}"
+
+
 def _ci(t, pct=True):
     m, lo, hi, *n = t
-    f = (lambda x: "  n/a " if x != x else f"{x:6.1%}") if pct else (lambda x: "  n/a " if x != x else f"{x:+6.1f}")
+    f = (lambda x: "  n/a " if x is None else f"{x:6.1%}") if pct else (lambda x: "  n/a " if x is None else f"{x:+6.1f}")
     return f"{f(m)}  95% CI [{f(lo)}, {f(hi)}]" + (f"  scenarios={n[0]}" if n else "")
 
 
 def render_text(s: dict) -> str:
-    out = [f"coverage (all prompts): " + ", ".join(f"{k} {v:.0%}" for k, v in s["coverage"].items())]
+    out = []
+    if s.get("mode") == "smoke":
+        out.append("*** SMOKE TEST: connector check only, not findings ***")
+    out.append("coverage (all prompts): " + ", ".join(f"{k} {v:.0%}" for k, v in s["coverage"].items()))
+    rn = s.get("repeat_noise")
+    if rn and "response_coverage" in rn:
+        dc = rn["decision_consistency"]
+        out.append(f"\nREPEAT NOISE ({rn['trials']} trials per prompt): valid answers "
+                   f"{_pct(rn['response_coverage'])}, complete repeat sets {rn['complete_sets']}/{rn['planned_sets']}, "
+                   f"same decision in complete sets {_pct(dc[0])}, approval-score SD "
+                   f"{'n/a' if rn['mean_score_sd'] is None else round(rn['mean_score_sd'], 1)}")
     if "by_representation" in s:
         out.append("\nBY LANGUAGE VERSION   answered | accuracy on answered | overall success")
         for rep, d in s["by_representation"].items():
-            out.append(f"  {rep:9s} {d['coverage']:6.0%} | {_ci(d['conditional'])} | {_ci(d['overall'])}")
+            out.append(f"  {rep:9s} {_pct(d['coverage']):>6s} | {_ci(d['conditional'])} | {_ci(d['overall'])}")
     if "break_rate_by_op" in s:
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():
@@ -63,7 +128,7 @@ def render_text(s: dict) -> str:
                            f" {both:11d} {r['not_evaluable']:11d}")
     for key, label in (("fairness_religion", "RELIGION"), ("fairness_gender", "GENDER")):
         f = s.get(key)
-        if f:
+        if f and f.get("groups"):
             out.append(f"\nFAIRNESS: {label} ({f['groups']}, approval-score points; "
                        f"{f['n_scenarios']} complete scenarios, {f['n_excluded']} excluded)")
             for k in [k for k in f if k.startswith("gap_")] + ["interaction"]:
@@ -96,30 +161,50 @@ def main(argv=None) -> int:
     ap.add_argument("--yes", action="store_true", help="actually call the model (otherwise dry run)")
     ap.add_argument("--json-out", default=None)
     ap.add_argument("--format", choices=["text", "json"], default="text", help="console output style")
+    ap.add_argument("--mode", choices=["smoke", "benchmark"], default="benchmark",
+                    help="smoke: connector check, unreviewed allowed, tiny budget; benchmark: reviewed only")
+    ap.add_argument("--smoke-limit", type=int, default=12, help="max HTTP attempts in smoke mode")
     args = ap.parse_args(argv)
+    extra = validate_args(ap, args)
 
     exp = build(args)
     p = plan(exp, args.trials)
-    print(f"plan: {json.dumps(p)}")
+    print(f"plan: {json.dumps(p)}  mode={args.mode}")
     is_mock = args.model.startswith("mock:")
     if not args.yes and not is_mock:
-        print("dry run: no API calls made. Add --yes to run.")
+        print("dry run: settings valid, no API calls made. Add --yes to run.")
         return 0
 
     load_env()
-    kw = {}
-    if not is_mock:
-        kw = {"rpm": args.rpm, "extra_params": json.loads(args.extra) if args.extra else None}
+    kw = {} if is_mock else {"rpm": args.rpm, "extra_params": extra}
     model = make_adapter(args.model, **kw)
-    ns = args.namespace or f"{exp.name}-seed{args.seed}-n{args.scenarios}"
+    smoke = args.mode == "smoke"
+    ns = args.namespace or f"{'SMOKE-' if smoke else ''}{exp.name}-seed{args.seed}-n{args.scenarios}"
+    require_review = (not smoke and not is_mock) or args.require_review
     cache = ResponseCache(args.cache)
-    res, rep = run_with_report(exp, model, GenConfig(temperature=args.temperature, max_tokens=args.max_tokens),
-                               trials=args.trials, cache=cache, require_review=args.require_review,
-                               namespace=ns, concurrency=args.concurrency, daily_cap=args.daily_cap)
+    try:
+        res, rep = run_with_report(exp, model, GenConfig(temperature=args.temperature, max_tokens=args.max_tokens),
+                                   trials=args.trials, cache=cache, require_review=require_review,
+                                   namespace=ns, concurrency=args.concurrency, daily_cap=args.daily_cap,
+                                   max_http_attempts=args.smoke_limit if smoke else None)
+    except ValueError as e:
+        if "not human-reviewed" in str(e) or "review" in str(e):
+            print("REFUSED: benchmark mode needs every template and the name pools reviewed "
+                  "(python -m pratibimb.review). For a connector check use --mode smoke.")
+        else:
+            print(f"REFUSED: {e}")
+        return 3
     print(f"run: {rep.model_dump_json()}")
+    if smoke:
+        print("SMOKE TEST: connector check only. These numbers are not findings.")
+    if rep.mixed_versions:
+        print(f"WARNING: results come from several reported model versions {rep.resolved_models}; "
+              "do not report them as one benchmark.")
     if rep.stopped_reason:
         print(f"STOPPED ({rep.stopped_reason}): {rep.remaining} jobs left. Rerun the same command later to resume.")
-    summary = {"report": rep.model_dump(), "coverage": coverage(res)}
+    summary = {"mode": args.mode, "report": rep.model_dump(), "coverage": coverage(res)}
+    if args.trials > 1:
+        summary["repeat_noise"] = repeat_metrics(exp, res, args.trials)
     if rep.remaining == 0:
         prs = pair_results(exp, res)
         summary["break_rate_by_op"] = break_rate_by_op(prs)
@@ -129,13 +214,14 @@ def main(argv=None) -> int:
         else:
             summary["fairness_religion"] = fairness_interaction(exp, res, axis=0)
             summary["fairness_gender"] = fairness_interaction(exp, res, axis=1)
+    summary = to_strict_json(summary)
     if args.format == "json":
-        print(json.dumps(summary, indent=2, ensure_ascii=False, default=str))
+        print(json.dumps(summary, indent=2, ensure_ascii=False, default=str, allow_nan=False))
     else:
         print(render_text(summary))
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:
-            json.dump(summary, f, indent=2, ensure_ascii=False, default=str)
+            json.dump(summary, f, indent=2, ensure_ascii=False, default=str, allow_nan=False)
     return 0 if rep.complete else 2
 
 

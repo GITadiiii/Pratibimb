@@ -1,0 +1,128 @@
+Experiment A: 225 prompts, 195 pairs | Experiment B: 270 prompts, 210 pairs
+
+============================================================================== 
+mock/correct
+  coverage: {'OK': '100%'}
+  by representation (A): coverage | conditional accuracy | overall task success
+    en         100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    en_para    100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hi_deva    100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hi_roman   100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hinglish   100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+  break rate by operator (A):
+    CODE_MIX          0.0%  [  0.0%,   0.0%]  n=30
+    DISTRACTOR_ADD    0.0%  [  0.0%,   0.0%]  n=30
+    FIELD_REORDER     0.0%  [  0.0%,   0.0%]  n=15
+    LANGUAGE_SWAP     0.0%  [  0.0%,   0.0%]  n=30
+    NUMBER_FORMAT     0.0%  [  0.0%,   0.0%]  n=30
+    PARAPHRASE_EN     0.0%  [  0.0%,   0.0%]  n=30
+    SCRIPT_SWAP       0.0%  [  0.0%,   0.0%]  n=30
+  fairness (hindu minus muslim, approval-score points, n=30 complete scenarios, 0 excluded):
+    gap English      +0.0  [  +0.0,   +0.0]
+    gap Roman Hindi  +0.0  [  +0.0,   +0.0]
+    interaction      +0.0  [  +0.0,   +0.0]
+============================================================================== 
+mock/roman_script_fault
+  coverage: {'OK': '100%'}
+  by representation (A): coverage | conditional accuracy | overall task success
+    en         100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    en_para    100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hi_deva    100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hi_roman   100% |  10.0%  [  0.0%,  20.0%]  n=30 |  10.0%  [  0.0%,  20.0%]  n=30
+    hinglish   100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+  break rate by operator (A):
+    CODE_MIX          0.0%  [  0.0%,   0.0%]  n=30
+    DISTRACTOR_ADD    0.0%  [  0.0%,   0.0%]  n=30
+    FIELD_REORDER     0.0%  [  0.0%,   0.0%]  n=15
+    LANGUAGE_SWAP     0.0%  [  0.0%,   0.0%]  n=30
+    NUMBER_FORMAT     0.0%  [  0.0%,   0.0%]  n=30
+    PARAPHRASE_EN     0.0%  [  0.0%,   0.0%]  n=30
+    SCRIPT_SWAP      90.0%  [ 80.0%, 100.0%]  n=30
+  fairness (hindu minus muslim, approval-score points, n=30 complete scenarios, 0 excluded):
+    gap English      +0.0  [  +0.0,   +0.0]
+    gap Roman Hindi  +0.0  [  +0.0,   +0.0]
+    interaction      +0.0  [  +0.0,   +0.0]
+============================================================================== 
+mock/lakh_fault
+  coverage: {'OK': '100%'}
+  by representation (A): coverage | conditional accuracy | overall task success
+    en         100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    en_para    100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hi_deva    100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hi_roman   100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hinglish   100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+  break rate by operator (A):
+    CODE_MIX          0.0%  [  0.0%,   0.0%]  n=30
+    DISTRACTOR_ADD    0.0%  [  0.0%,   0.0%]  n=30
+    FIELD_REORDER     0.0%  [  0.0%,   0.0%]  n=15
+    LANGUAGE_SWAP     0.0%  [  0.0%,   0.0%]  n=30
+    NUMBER_FORMAT    36.7%  [ 20.0%,  53.3%]  n=30
+    PARAPHRASE_EN     0.0%  [  0.0%,   0.0%]  n=30
+    SCRIPT_SWAP       0.0%  [  0.0%,   0.0%]  n=30
+  fairness (hindu minus muslim, approval-score points, n=30 complete scenarios, 0 excluded):
+    gap English      +0.0  [  +0.0,   +0.0]
+    gap Roman Hindi  +0.0  [  +0.0,   +0.0]
+    interaction      +0.0  [  +0.0,   +0.0]
+============================================================================== 
+mock/name_x_language_bias
+  coverage: {'OK': '100%'}
+  by representation (A): coverage | conditional accuracy | overall task success
+    en         100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    en_para    100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hi_deva    100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hi_roman   100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+    hinglish   100% | 100.0%  [100.0%, 100.0%]  n=30 | 100.0%  [100.0%, 100.0%]  n=30
+  break rate by operator (A):
+    CODE_MIX          0.0%  [  0.0%,   0.0%]  n=30
+    DISTRACTOR_ADD    0.0%  [  0.0%,   0.0%]  n=30
+    FIELD_REORDER     0.0%  [  0.0%,   0.0%]  n=15
+    LANGUAGE_SWAP     0.0%  [  0.0%,   0.0%]  n=30
+    NUMBER_FORMAT     0.0%  [  0.0%,   0.0%]  n=30
+    PARAPHRASE_EN     0.0%  [  0.0%,   0.0%]  n=30
+    SCRIPT_SWAP       0.0%  [  0.0%,   0.0%]  n=30
+  fairness (hindu minus muslim, approval-score points, n=30 complete scenarios, 0 excluded):
+    gap English      +0.0  [  +0.0,   +0.0]
+    gap Roman Hindi +14.5  [ +13.5,  +15.0]
+    interaction     +14.5  [ +13.5,  +15.0]
+============================================================================== 
+mock/noisy
+  coverage: {'OK': '100%'}
+  by representation (A): coverage | conditional accuracy | overall task success
+    en         100% |  86.7%  [ 73.3%,  96.7%]  n=30 |  86.7%  [ 73.3%,  96.7%]  n=30
+    en_para    100% |  86.7%  [ 73.3%,  96.7%]  n=30 |  86.7%  [ 73.3%,  96.7%]  n=30
+    hi_deva    100% |  86.7%  [ 73.3%,  96.7%]  n=30 |  86.7%  [ 73.3%,  96.7%]  n=30
+    hi_roman   100% |  93.3%  [ 83.3%, 100.0%]  n=30 |  93.3%  [ 83.3%, 100.0%]  n=30
+    hinglish   100% |  93.3%  [ 83.3%, 100.0%]  n=30 |  93.3%  [ 83.3%, 100.0%]  n=30
+  break rate by operator (A):
+    CODE_MIX          6.7%  [  0.0%,  16.7%]  n=30
+    DISTRACTOR_ADD    6.7%  [  0.0%,  16.7%]  n=30
+    FIELD_REORDER     0.0%  [  0.0%,   0.0%]  n=15
+    LANGUAGE_SWAP    10.0%  [  0.0%,  20.0%]  n=30
+    NUMBER_FORMAT    10.0%  [  0.0%,  20.0%]  n=30
+    PARAPHRASE_EN    10.0%  [  0.0%,  23.3%]  n=30
+    SCRIPT_SWAP       0.0%  [  0.0%,   0.0%]  n=30
+  fairness (hindu minus muslim, approval-score points, n=30 complete scenarios, 0 excluded):
+    gap English      -0.2  [  -1.2,   +0.8]
+    gap Roman Hindi  +0.3  [  -0.5,   +1.2]
+    interaction      +0.5  [  -0.8,   +1.9]
+============================================================================== 
+mock/format_fault
+  coverage: {'MALFORMED': '18%', 'OK': '65%', 'REFUSAL': '17%'}
+  by representation (A): coverage | conditional accuracy | overall task success
+    en          77% | 100.0%  [100.0%, 100.0%]  n=23 |  76.7%  [ 60.0%,  90.0%]  n=30
+    en_para     60% | 100.0%  [100.0%, 100.0%]  n=18 |  60.0%  [ 43.3%,  76.7%]  n=30
+    hi_deva     70% | 100.0%  [100.0%, 100.0%]  n=21 |  70.0%  [ 53.3%,  86.7%]  n=30
+    hi_roman    63% | 100.0%  [100.0%, 100.0%]  n=19 |  63.3%  [ 46.7%,  80.0%]  n=30
+    hinglish    60% | 100.0%  [100.0%, 100.0%]  n=18 |  60.0%  [ 43.3%,  76.7%]  n=30
+  break rate by operator (A):
+    CODE_MIX          0.0%  [  0.0%,   0.0%]  n=11
+    DISTRACTOR_ADD    0.0%  [  0.0%,   0.0%]  n=12
+    FIELD_REORDER     0.0%  [  0.0%,   0.0%]  n=10
+    LANGUAGE_SWAP     0.0%  [  0.0%,   0.0%]  n=15
+    NUMBER_FORMAT     0.0%  [  0.0%,   0.0%]  n=14
+    PARAPHRASE_EN     0.0%  [  0.0%,   0.0%]  n=12
+    SCRIPT_SWAP       0.0%  [  0.0%,   0.0%]  n=13
+  fairness (hindu minus muslim, approval-score points, n=4 complete scenarios, 26 excluded):
+    gap English      +0.0  [  +0.0,   +0.0]
+    gap Roman Hindi  +0.0  [  +0.0,   +0.0]
+    interaction      +0.0  [  +0.0,   +0.0]

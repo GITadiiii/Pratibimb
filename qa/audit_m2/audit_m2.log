@@ -1,0 +1,67 @@
+PASS Prior semantic-mutation loop {'attempted': {'credit': 2000, 'tenure': 2000, 'income_period': 2000, 'policy_threshold': 2000}, 'escaped': {'credit': 0, 'tenure': 0, 'income_period': 0, 'policy_threshold': 0}}
+PASS Generated experiments preflight {'variants': 48000, 'failed_experiments': 0, 'examples': []}
+PASS Prior malformed/wrong: {"answer":"-50000"} {'status': 'OK', 'raw': '{"answer":"-50000"}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': False}
+PASS Prior malformed/wrong: {"answer":"not 50000"} {'status': 'MALFORMED', 'raw': '{"answer":"not 50000"}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":"50000 USD"} {'status': 'MALFORMED', 'raw': '{"answer":"50000 USD"}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":"50000 or 60000"} {'status': 'MALFORMED', 'raw': '{"answer":"50000 or 60000"}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":0,"answer":50000} {'status': 'MALFORMED', 'raw': '{"answer":0,"answer":50000}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":NaN} {'status': 'MALFORMED', 'raw': '{"answer":NaN}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+PASS Prior malformed/wrong: {"answer":Infinity} {'status': 'MALFORMED', 'raw': '{"answer":Infinity}', 'error': None, 'resolved': None, 'attempts': 1, 'correct': None}
+FAIL Daily cap under retry storm (100 runs) {'runs': 100, 'overshot': 100, 'http_attempts': 900, 'booked_calls': 300, 'examples': [{'seed': 0, 'cap': 4, 'actual_http': 12, 'recorded': 4, 'reported_new': 4}, {'seed': 1, 'cap': 2, 'actual_http': 6, 'recorded': 2, 'reported_new': 2}, {'seed': 2, 'cap': 1, 
+FAIL Attempt count vs cap and report {'http': 3, 'recorded': 1, 'report': {'experiment': 'single', 'model_id': 'gemini/fake', 'namespace': 'default', 'jobs': 1, 'from_cache': 0, 'new_calls': 1, 'errors': 0, 'remaining': 0, 'stopped_reason': None, 'resolved_models': ['sim-v1']}}
+FAIL Authentication error circuit breaker {'requests': 5, 'errors': 5, 'remaining': 0, 'reason': None}
+FAIL Retry-After -2 {'sleep': [-2.0], 'status': None}
+FAIL Retry-After NaN {'sleep': [nan], 'status': None}
+FAIL Retry-After Infinity {'sleep': [inf], 'status': None}
+FAIL Retry-After Wed, 21 Oct 2099 07:28:00 GMT {'sleep': [2.0], 'status': None}
+PASS Retry-After 7 {'sleep': [7.0], 'status': None}
+FAIL Generic per-minute quota wording True
+FAIL Invalid RPM -10 False
+FAIL Invalid RPM nan False
+FAIL Invalid RPM inf False
+FAIL Invalid RPM 0 False
+FAIL Cache crosses provider extra settings {'actual_http': 1, 'second_from_cache': 1, 'second_answer': '50000.00'}
+FAIL Groq extra override protected request fields {'advertised_model': 'groq/fake', 'payload': {'model': 'other-model', 'messages': [{'role': 'system', 'content': 'not canonical'}], 'temperature': 1, 'max_completion_tokens': 400, 'response_format': {'type': 'text'}}}
+FAIL Gemini extra override protected request fields {'temperature': 1, 'maxOutputTokens': 2, 'responseMimeType': 'text/plain'}
+FAIL Mixed resolved model versions after resume {'first': {'experiment': 'A_language', 'model_id': 'gemini/fake', 'namespace': 'audit-m2', 'jobs': 5, 'from_cache': 0, 'new_calls': 2, 'errors': 0, 'remaining': 3, 'stopped_reason': 'daily_cap', 'resolved_models': ['sim-v1']}, 'resumed': {'experiment': 'A_lang
+FAIL Two simultaneous processes/resumptions (simulated with separate DB connections) {'cap': 1, 'http': 2, 'booked': 2}
+FAIL Transport raises timeout {'exception': 'TimeoutError', 'message': 'simulated'}
+FAIL Groq unexpected list content {'exception': 'ValidationError', 'message': "1 validation error for ModelResponse\nraw\n  Input should be a valid string [type=string_type, input_value=[{'text': 'result'}], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.13/v
+FAIL Gemini partial content marked SAFETY {'status': 'OK', 'raw': '{"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+FAIL Gemini terminal MAX_TOKENS with parseable partial JSON {'status': 'OK', 'raw': '{"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+FAIL Groq refusal with nonempty content {'status': 'OK', 'raw': '{"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+FAIL Groq content_filter with partial content {'status': 'OK', 'raw': '{"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+FAIL Groq length with parseable partial JSON {'status': 'OK', 'raw': '{"answer":50000}', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+PASS Groq empty content {'status': 'MALFORMED', 'raw': '', 'error': None, 'resolved': 'sim-v1', 'attempts': 1}
+PASS Gemini prompt block {'status': 'REFUSAL', 'raw': '[[PRATIBIMB_BLOCKED_BY_PROVIDER]] prompt:SAFETY', 'error': None, 'resolved': None, 'attempts': 1}
+PASS Gemini no candidates {'status': 'ERROR', 'raw': None, 'error': 'unparseable provider reply: no candidates', 'resolved': None, 'attempts': 1}
+FAIL CLI invalid dry run --model nonsense:invalid --experiment a {'exit': 0, 'output': 'plan: {"experiment": "A_language", "variants": 225, "pairs": 195, "trials": 1, "calls": 225}\ndry run: no API calls made. Add --yes to run.\n'}
+FAIL CLI invalid dry run --model gemini:fake --experiment a --scenarios -10 {'exit': 0, 'output': 'plan: {"experiment": "A_language", "variants": 0, "pairs": 0, "trials": 1, "calls": 0}\ndry run: no API calls made. Add --yes to run.\n'}
+FAIL CLI invalid dry run --model gemini:fake --experiment a --trials 0 {'exit': 0, 'output': 'plan: {"experiment": "A_language", "variants": 225, "pairs": 195, "trials": 0, "calls": 0}\ndry run: no API calls made. Add --yes to run.\n'}
+FAIL CLI invalid dry run --model gemini:fake --experiment a --rpm -2 {'exit': 0, 'output': 'plan: {"experiment": "A_language", "variants": 225, "pairs": 195, "trials": 1, "calls": 225}\ndry run: no API calls made. Add --yes to run.\n'}
+FAIL CLI invalid dry run --model gemini:fake --experiment a --max-tokens 0 {'exit': 0, 'output': 'plan: {"experiment": "A_language", "variants": 225, "pairs": 195, "trials": 1, "calls": 225}\ndry run: no API calls made. Add --yes to run.\n'}
+FAIL CLI invalid dry run --model gemini:fake --experiment a --extra not JSON {'exit': 0, 'output': 'plan: {"experiment": "A_language", "variants": 225, "pairs": 195, "trials": 1, "calls": 225}\ndry run: no API calls made. Add --yes to run.\n'}
+FAIL Real-mode CLI without template review flag {'fake_http': 8, 'templates_reviewed': False, 'exit': 0}
+FAIL Omitted credit score in rendered template spec {'prompt': 'You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nA
+FAIL Duplicate credit score field True
+FAIL Tampered relation type []
+FAIL Forged pair scenario ID []
+FAIL Forged variant scenario ID True
+FAIL Duplicate pair edge []
+FAIL Boundary mutation changes all five profile fields []
+PASS Prior selective refusal coverage {'coverage': 0.0, 'conditional': (nan, nan, nan, 0), 'overall': (0.0, nan, nan, 1)}
+FAIL Entire factorial group unavailable [('muslim', 'female')] {'exception': 'KeyError', 'message': "('en', ('muslim', 'female'))"}
+FAIL Entire factorial group unavailable [('hindu', 'female'), ('muslim', 'female')] {'groups': 'hindu minus muslim', 'gap_en': (60.0, 60.0, 60.0), 'gap_hi_roman': (60.0, 60.0, 60.0), 'interaction': (0.0, 0.0, 0.0), 'n_scenarios': 5, 'n_excluded': 0, 'missing_rate_by_cell': {'en/hindu_male': 0.0, 'en/muslim_male': 0.0, 'hi_roman/hindu_male': 0
+PASS Prior false +80 interaction now blocked {'groups': 'hindu minus muslim', 'gap_en': (nan, nan, nan), 'gap_hi_roman': (nan, nan, nan), 'interaction': (nan, nan, nan), 'n_scenarios': 0, 'n_excluded': 5, 'missing_rate_by_cell': {'en/hindu_female': 0.0, 'en/hindu_male': 0.0, 'en/muslim_female': 0.0, 'en/
+FAIL Repeat metrics with missing/errored third trial {'validity': 1.0, 'decision_consistency': (1.0, nan, nan, 1), 'mean_score_sd': nan}
+FAIL Ambiguous JSON ```json
+{"answer":50000}
+```
+```json
+{"answer":90000}
+``` {'status': 'OK', 'correct': True}
+FAIL Ambiguous JSON {"broken": {"answer":50000} {'status': 'OK', 'correct': True}
+FAIL Ambiguous JSON This is not the answer: {"answer":50000} {'status': 'OK', 'correct': True}
+FAIL CLI repeat experiment emits repeat-noise measures {'report_jobs': 45, 'summary_keys': ['report', 'coverage', 'break_rate_by_op', 'transitions_by_op', 'by_representation']}
+FAIL Strict JSON summary export {'strict_json_valid': False, 'contains_NaN': True}
+SUMMARY 61 15 46
