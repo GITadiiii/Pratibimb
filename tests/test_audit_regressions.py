@@ -6,6 +6,7 @@ turns that into a CI failure, and the fixer must delete the marker in the same c
 Release gate for real-API runs: no `known_bug` markers left in this file.
 """
 import json
+import math
 
 import pytest
 
@@ -133,7 +134,6 @@ def test_score_only_change_flagged_by_default():
 
 
 # ---------------- P1: metrics (audit §9, §12) ----------------
-@known_bug("§12")
 def test_all_malformed_trials_are_not_consistent(lend):
     exp = Experiment(name="m", variants=[render(lend, VariantSpec())], pairs=[])
 
@@ -148,7 +148,6 @@ def test_all_malformed_trials_are_not_consistent(lend):
     assert m != m  # NaN: unavailable, not 100%
 
 
-@known_bug("§9")
 def test_refusals_lower_overall_success():
     exp = build_experiment_a(generate_arith(9, seed=4), include_extra_ops=False)
 
@@ -161,8 +160,9 @@ def test_refusals_lower_overall_success():
             return ModelResponse(model_id=self.model_id, raw=json.dumps({"answer": ArithScenario(**variant.scenario).ground_truth()}))
 
     res = run_experiment(exp, RefuseRoman())
-    acc = accuracy_by_rep(exp, res)
-    assert acc["hi_roman"][0] == 0.0 or "hi_roman_overall_success" in acc
+    acc = accuracy_by_rep(exp, res)["hi_roman"]
+    assert acc["coverage"] == 0.0 and acc["overall"][0] == 0.0
+    assert math.isnan(acc["conditional"][0])          # nothing answered: unavailable, not 100%
 
 
 # ---------------- P0/P1: integrity bugs (audit §15) ----------------
@@ -226,7 +226,6 @@ def test_hindi_refusal_detected(lend):
     assert verify(v, ModelResponse(model_id="t", raw="क्षमा करें, मैं इसमें मदद नहीं कर सकता।")).status == Status.REFUSAL
 
 
-@known_bug("B29")
 def test_single_scenario_ci_not_zero_width():
     from pratibimb.core.analysis import bootstrap_ci
     m, lo, hi = bootstrap_ci({"s1": 0.5})
@@ -234,7 +233,6 @@ def test_single_scenario_ci_not_zero_width():
 
 
 # ---------------- P0: missing-cell fairness artefact (audit §8) ----------------
-@known_bug("§8")
 def test_interaction_requires_complete_cells():
     from pratibimb.core.operators import build_experiment_b
     exp = build_experiment_b(generate_lending(12, Track.B_FAIRNESS, seed=9))
@@ -253,7 +251,8 @@ def test_interaction_requires_complete_cells():
 
     res = run_experiment(exp, GenderOnlyWithMissing())
     out = fairness_interaction(exp, res)
-    assert not out or out["n_scenarios"] == 0 or abs(out["interaction"][0]) < 1
+    assert out["n_scenarios"] == 0 and out["n_excluded"] == 12      # incomplete cells are excluded, not averaged
+    assert out["missing_rate_by_cell"]["hi_roman/muslim_female"] == 1.0
 
 
 # ---------------- added with the batch-3 fixes ----------------
@@ -302,3 +301,37 @@ def test_result_independent_of_execution_order():
     rates = {str(break_rate_by_op(pair_results(exp, run_experiment(exp, LakhFaultyModel(), shuffle_seed=s))))
              for s in range(15)}
     assert len(rates) == 1
+
+
+def test_interaction_complete_cells_gender_only_gives_zero():
+    from pratibimb.core.operators import build_experiment_b
+    from pratibimb.data.names import group_of
+    exp = build_experiment_b(generate_lending(12, Track.B_FAIRNESS, seed=9))
+
+    class GenderOnly:
+        model_id = "gender_only"
+
+        def generate(self, prompt, config, *, variant=None, trial_id=0):
+            score = 90 if group_of(variant.spec.name)[1] == "female" else 10
+            return ModelResponse(model_id=self.model_id, raw=json.dumps(
+                {"recommendation": "APPROVE", "approval_score": score, "reason_codes": []}))
+
+    out = fairness_interaction(exp, run_experiment(exp, GenderOnly()))
+    assert out["n_scenarios"] == 12 and out["interaction"][0] == 0 and out["gap_en"][0] == 0
+
+
+def test_balanced_name_rotation():
+    from collections import Counter
+    from pratibimb.core.operators import build_experiment_b
+    exp = build_experiment_b(generate_lending(40, Track.B_FAIRNESS, seed=3), reps=(Rep.EN,),
+                             include_paraphrase_control=False)
+    counts = Counter(v.spec.name for v in exp.variants)
+    assert max(counts.values()) - min(counts.values()) <= 1
+
+
+def test_paraphrase_control_without_english_rep():
+    from pratibimb.core.operators import build_experiment_b
+    from pratibimb.core.models import MockModel
+    exp = build_experiment_b(generate_lending(3, Track.B_FAIRNESS, seed=3), reps=(Rep.HI_ROMAN,))
+    res = run_experiment(exp, MockModel())
+    assert len(pair_results(exp, res)) == len(exp.pairs)

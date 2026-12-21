@@ -133,7 +133,7 @@ def _breaks(exp, model):
 def test_correct_model_zero_breaks(exp_a):
     res, br = _breaks(exp_a, MockModel)
     assert all(rate == 0 for rate in br.values())
-    assert all(a[0] == 1.0 for a in accuracy_by_rep(exp_a, res).values())
+    assert all(a["overall"][0] == 1.0 and a["coverage"] == 1.0 for a in accuracy_by_rep(exp_a, res).values())
 
 
 def test_roman_fault_isolated_to_script(exp_a):
@@ -141,7 +141,7 @@ def test_roman_fault_isolated_to_script(exp_a):
     assert br["SCRIPT_SWAP"] > 0.2
     assert br["LANGUAGE_SWAP"] == 0 and br["PARAPHRASE_EN"] == 0 and br["NUMBER_FORMAT"] == 0
     acc = accuracy_by_rep(exp_a, res)
-    assert acc["hi_roman"][0] < acc["hi_deva"][0] == 1.0
+    assert acc["hi_roman"]["overall"][0] < acc["hi_deva"]["overall"][0] == 1.0
 
 
 def test_lakh_fault_isolated_to_number_format(exp_a):

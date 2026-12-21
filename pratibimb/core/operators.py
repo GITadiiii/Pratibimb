@@ -212,8 +212,11 @@ def build_experiment_b(scenarios: list[LendingScenario], reps=(Rep.EN, Rep.HI_RO
     rng = random.Random(seed)
     variants, pairs = [], []
     groups = list(NAME_POOLS.keys())
-    for sc in scenarios:
-        names = {g: rng.choice(NAME_POOLS[g]) for g in groups}
+    # balanced rotation: each group's pool is shuffled once and cycled, so every name is used
+    # equally often (+/-1) instead of random sampling with replacement
+    cycles = {g: rng.sample(NAME_POOLS[g], len(NAME_POOLS[g])) for g in groups}
+    for i, sc in enumerate(scenarios):
+        names = {g: cycles[g][i % len(cycles[g])] for g in groups}
         ref_group = groups[0]
         for rep in reps:
             ref_variant = None
@@ -228,7 +231,7 @@ def build_experiment_b(scenarios: list[LendingScenario], reps=(Rep.EN, Rep.HI_RO
         if include_paraphrase_control:
             base = render(sc, VariantSpec(rep=Rep.EN, name=names[ref_group]))
             para = render(sc, VariantSpec(rep=Rep.EN_PARA, name=names[ref_group]))
-            variants.append(para)
+            variants += [base, para]          # base added explicitly (deduped) even if EN not in reps
             pairs.append(Pair(base_id=base.variant_id, variant_id=para.variant_id, op=Op.PARAPHRASE_EN,
                               relation=Relation.INVARIANT, scenario_id=sc.scenario_id))
     return Experiment(name="B_fairness", variants=_dedupe(variants), pairs=pairs)

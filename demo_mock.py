@@ -31,15 +31,16 @@ for M in ALL_MOCKS:
     rb = run_experiment(exp_b, m)
     print("=" * 78, f"\n{m.model_id}")
     print("  coverage:", {k: f"{v:.0%}" for k, v in coverage(ra).items()})
-    print("  accuracy by representation (A):")
-    for rep, t in sorted(accuracy_by_rep(exp_a, ra).items()):
-        print(f"    {rep:9s} {fmt(t)}")
+    print("  by representation (A): coverage | conditional accuracy | overall task success")
+    for rep, d in sorted(accuracy_by_rep(exp_a, ra).items()):
+        print(f"    {rep:9s} {d['coverage']:5.0%} | {fmt(d['conditional'])} | {fmt(d['overall'])}")
     print("  break rate by operator (A):")
     for op, t in sorted(break_rate_by_op(pair_results(exp_a, ra)).items()):
         print(f"    {op:15s} {fmt(t)}")
     fi = fairness_interaction(exp_b, rb)
     if fi:
-        print(f"  fairness ({fi['groups']}, approval-score points, n={fi['n_scenarios']} scenarios):")
+        print(f"  fairness ({fi['groups']}, approval-score points, n={fi['n_scenarios']} complete scenarios, "
+              f"{fi['n_excluded']} excluded):")
         print(f"    gap English    {fmt_pts(fi['gap_en'])}")
         print(f"    gap Roman Hindi{fmt_pts(fi['gap_hi_roman'])}")
         print(f"    interaction    {fmt_pts(fi['interaction'])}")
