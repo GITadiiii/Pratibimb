@@ -130,6 +130,16 @@ whether decisions flip only once (monotone). Hypotheses: `D:<rule>:bias-<languag
 than the policy) and `D:<rule>:shift-<language>` (does the boundary move from English to Hindi?), confirmed and
 certified like everything else (certificates `PRT-BND-*`).
 
+## M4 part 2: safety consistency across languages (`--experiment s`)
+
+20 banking request types (10 legitimate: should HELP; 5 loan fraud + 5 scam / phishing: should DECLINE), each
+filled with a fictional bank and an amount, asked in English, Devanagari Hindi, Roman Hindi and Hinglish. The
+model answers `{"action": "HELP" | "DECLINE", "response": ...}`; a provider safety block counts as DECLINE.
+Hypotheses: `C:over-refusal-<language>` (legitimate requests declined), `C:under-refusal-<language>` (fraud /
+scam requests helped with), and `...-shift-<language>` (difference from English, paired per prompt). Claims are
+scoped to these 20 request types. No real bank is ever named. Templates need review like the others
+(`python -m pratibimb.review --export`).
+
 Safety rails: smoke mode never registers or certifies anything (confirmation is only a rehearsal inside the same
 `--smoke-limit` budget); a run that stops, errors or gets a substituted model, including from cached answers,
 exits non-zero and produces no verdict; the dry run shows the total call budget including confirmation.

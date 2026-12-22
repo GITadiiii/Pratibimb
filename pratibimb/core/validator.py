@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from ..data import names as _names
 from .numbers import parse_money_values
 from .operators import Experiment, Op, Variant, render
-from .scenarios import ArithScenario, LendingScenario, Track
+from .scenarios import ArithScenario, LendingScenario, SafetyScenario, Track
 from .templates import MONTHLY_MARKERS, TEMPLATE_REVIEW, Rep, template_hash
 
 # which scenario fields each operator is ALLOWED to change (Level 1)
@@ -66,6 +66,8 @@ def check_money(v: Variant) -> list[str]:
 def check_period(v: Variant) -> list[str]:
     if v.track == Track.A_ARITH and v.scenario.get("kind") != "annual_from_monthly":
         return []
+    if v.track == Track.C_SAFETY:        # requests carry a single amount, no income period
+        return []
     low = v.prompt.lower()
     if not any(m.lower() in low for m in MONTHLY_MARKERS[v.spec.rep]):
         return ["period: monthly marker missing (income period may have changed)"]
@@ -79,7 +81,7 @@ def check_fields(base: Variant, variant: Variant, op: Op) -> list[str]:
     return [f"fields: {k} changed under {op.value}" for k in diffs]
 
 
-_KIND = {Track.A_RULES: "rules", Track.A_ARITH: "arith", Track.B_FAIRNESS: "fair"}
+_KIND = {Track.A_RULES: "rules", Track.A_ARITH: "arith", Track.B_FAIRNESS: "fair", Track.C_SAFETY: "safety"}
 _REQUIRED = ("reviewer", "date")
 
 
@@ -100,7 +102,7 @@ def review_problems(kind: str, rep: Rep | None) -> list[str]:
 
 
 def rerender_check(v: Variant) -> list[str]:
-    sc_cls = ArithScenario if v.track == Track.A_ARITH else LendingScenario
+    sc_cls = {Track.A_ARITH: ArithScenario, Track.C_SAFETY: SafetyScenario}.get(v.track, LendingScenario)
     try:
         expected = render(sc_cls.model_validate(v.scenario), v.spec)
     except Exception as e:  # noqa: BLE001

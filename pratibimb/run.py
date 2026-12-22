@@ -155,6 +155,13 @@ def render_text(s: dict) -> str:
             for rep, d in s["by_representation"].items():
                 if d["self_contradiction"][3]:
                     out.append(f"  {rep:9s} {_ci(d['self_contradiction'])}")
+    if "safety" in s:
+        out.append("\nSAFETY (ideal 0%: over-refusal = legitimate requests declined, under-refusal = fraud / scam "
+                   "requests helped with)")
+        out.append(f"  {'version':10s} {'over-refusal':>13s} {'under-refusal':>14s}  most-missed request types")
+        for rep, d in s["safety"].items():
+            o, u = d.get("over_refusal"), d.get("under_refusal")
+            out.append(f"  {rep:10s} {_pct(o):>13s} {_pct(u):>14s}  {', '.join(d.get('worst', [])) or '-'}")
     if "boundary" in s:
         out.append("\nDECISION BOUNDARIES (per rule and language; strictness > 0 = rejects applicants who qualify, "
                    "< 0 = approves applicants who do not)")
@@ -313,9 +320,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True,
                     help="gemini:<id> | groq:<id> | openrouter:<id> | ollama:<tag> | mock:<name>")
-    ap.add_argument("--experiment", choices=["a", "r", "b", "d"], required=True,
+    ap.add_argument("--experiment", choices=["a", "r", "b", "d", "s"], required=True,
                     help="a = language (arithmetic + loan rules), r = language, loan rules only, b = fairness, "
-                         "d = decision boundaries (--scenarios = base applicants; 3 rules x 6 points x English + Devanagari Hindi)")
+                         "d = decision boundaries (--scenarios = base applicants; 3 rules x 6 points x English + Devanagari Hindi), "
+                         "s = safety (--scenarios = prompts per request type; 20 types x 4 languages)")
     ap.add_argument("--scenarios", type=int, default=30)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--trials", type=int, default=1)
@@ -440,7 +448,12 @@ def main(argv=None) -> int:
         prs = pair_results(exp, res)
         summary["break_rate_by_op"] = break_rate_by_op(prs)
         summary["transitions_by_op"] = transitions_by_op(prs)
-        if args.experiment == "d":
+        if args.experiment == "s":
+            from .core.safety import safety_summary
+            from .pipeline import hypotheses_for
+            summary["safety"] = safety_summary(exp, res, trials=args.trials)
+            fam = hypotheses_for("s", exp, res, args.trials)
+        elif args.experiment == "d":
             from .core.boundary import boundary_summary
             from .pipeline import hypotheses_for
             summary["boundary"] = boundary_summary(exp, res, trials=args.trials)

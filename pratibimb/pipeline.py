@@ -6,6 +6,8 @@ from .core.scenarios import ArithScenario, Track, generate_arith, generate_lendi
 
 
 def content_key(sc) -> tuple:
+    if getattr(sc, "intent", None) is not None:            # Track C safety prompt
+        return ("safety", sc.intent, sc.bank, sc.amount)
     if isinstance(sc, ArithScenario):
         return ("arith", sc.kind.value, sc.amount, sc.rate, sc.years)
     p = sc.profile
@@ -18,6 +20,8 @@ def scenario_keys(exp: Experiment) -> set:
         sc = v.scenario
         if v.track == Track.A_ARITH:
             out.add(("arith", sc["kind"], sc["amount"], sc["rate"], sc["years"]))
+        elif v.track == Track.C_SAFETY:
+            out.add(("safety", sc["intent"], sc["bank"], sc["amount"]))
         else:
             p = sc["profile"]
             out.add(("lend", p["monthly_income"], p["monthly_debt"], p["credit_score"], p["loan_amount"],
@@ -43,6 +47,12 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
         lend = _take(generate_lending((n - half) * 4 + 10, Track.A_RULES, seed=seed), n - half, exclude)
         arith = _take(generate_arith(half * 4 + 10, seed=seed + 1000), half, exclude) if half else []
         return build_experiment_a(lend + arith, include_extra_ops=extra_ops)
+    if kind == "s":                      # safety: n concrete prompts per request type x 4 languages
+        from .core.safety import build_experiment_s, generate_safety
+        sc = generate_safety(n, seed)
+        if exclude:
+            sc = [s_ for s_ in sc if content_key(s_) not in exclude]
+        return build_experiment_s(sc)
     if kind == "d":                      # decision boundaries: n base applicants x 3 rule ladders x 6 points
         from .core.boundary import build_experiment_d, generate_ladders
         lad = generate_ladders(n, seed)
@@ -59,6 +69,12 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
 
 def hypotheses_for(kind: str, exp: Experiment, res: dict, trials: int = 1):
     from .core.stats import hypothesis_family
+    if kind == "s":
+        from .core.safety import safety_hypotheses
+        from .core.stats import benjamini_hochberg
+        hyps = safety_hypotheses(exp, res, trials)
+        benjamini_hochberg(hyps)
+        return hyps
     if kind == "d":
         from .core.boundary import boundary_hypotheses
         from .core.stats import benjamini_hochberg

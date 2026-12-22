@@ -21,7 +21,7 @@ def _reviewed():
     from pratibimb.core.validator import _REQUIRED
     from pratibimb.data import names
     rec = {f: "test" for f in _REQUIRED}
-    for kind in ("rules", "arith", "fair"):
+    for kind in ("rules", "arith", "fair", "safety"):
         for rep in Rep:
             try:
                 h = templates.template_hash(kind, rep)

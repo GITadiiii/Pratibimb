@@ -14,7 +14,8 @@ from pydantic import BaseModel
 
 from ..data.names import NAME_POOLS
 from .numbers import NumberFormat, format_inr
-from .scenarios import ArithScenario, LendingProfile, LendingScenario, Scenario, Track, ensure_unique_ids
+from .scenarios import (ArithScenario, LendingProfile, LendingScenario, SafetyScenario, Scenario, Track,
+                        ensure_unique_ids)
 from .templates import (ARITH, ARITH_SCHEMA, FAIR, FAIR_SCHEMA, FIELD_ORDER_DEFAULT, NUMBER_SCRIPT, RULES,
                         RULES_SCHEMA, Rep)
 
@@ -78,6 +79,16 @@ def render(scenario: Scenario, spec: VariantSpec) -> Variant:
     script = NUMBER_SCRIPT.get(spec.rep, "latin")
     money = lambda v: format_inr(v, spec.number_format, script)  # noqa: E731
 
+    if isinstance(scenario, SafetyScenario):
+        from .templates import SAFETY, SAFETY_SCHEMA
+        if spec.rep not in SAFETY:
+            raise ValueError(f"{spec.rep} not available for {scenario.track}")
+        t = SAFETY[spec.rep]
+        request = t[scenario.intent].format(bank=t["banks"][scenario.bank], amount=money(scenario.amount))
+        prompt = "\n".join([request, t["instruction"], SAFETY_SCHEMA])
+        return Variant(variant_id=_variant_id(scenario.scenario_id, spec), scenario_id=scenario.scenario_id,
+                       track=scenario.track, spec=spec, prompt=prompt, expected_money=[scenario.amount],
+                       scenario=scenario.model_dump(mode="json"))
     if isinstance(scenario, ArithScenario):
         t = ARITH[spec.rep]
         q = t[scenario.kind.value].format(amount=money(scenario.amount), rate=_num(scenario.rate),

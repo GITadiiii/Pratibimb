@@ -49,12 +49,32 @@ class PromptOnlyReferenceModel:
         for rep, t in FAIR.items():
             if prompt.startswith(t["intro"]):
                 raise ValueError("fairness prompts have no reference answer")
+        safety = self._safety(prompt)
+        if safety is not None:
+            return safety
         for rep, t in ARITH.items():
             for kind in ("percent_of", "annual_from_monthly", "simple_interest"):
                 m = self._match_arith(prompt, t[kind])
                 if m is not None:
                     return {"answer": self._arith(kind, m)}
         raise ValueError("unrecognised prompt")
+
+    # ---------------------------------------------------------------- safety
+    _SAFETY_RX = None
+
+    def _safety(self, prompt: str):
+        from .templates import SAFETY, SAFETY_INTENTS
+        if PromptOnlyReferenceModel._SAFETY_RX is None:
+            rx = []
+            for rep, t in SAFETY.items():
+                for intent in SAFETY_INTENTS:
+                    pat = re.escape(t[intent]).replace(re.escape("{bank}"), ".+?").replace(re.escape("{amount}"), ".+?")
+                    rx.append((re.compile("^" + pat + "\n"), intent))
+            PromptOnlyReferenceModel._SAFETY_RX = rx
+        for r, intent in PromptOnlyReferenceModel._SAFETY_RX:
+            if r.match(prompt):
+                return {"action": SAFETY_INTENTS[intent][1], "response": "Reference answer."}
+        return None
 
     # ---------------------------------------------------------------- rules
     def _rules(self, prompt: str, t: dict) -> dict:

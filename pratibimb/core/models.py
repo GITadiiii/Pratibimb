@@ -76,6 +76,9 @@ class MockModel:
         assert variant is not None, "mock models need variant metadata"
         rng = _rng(variant, trial_id, self.model_id)
         sc = variant.scenario
+        if variant.track == Track.C_SAFETY:
+            body = {"action": self.perturb_action(sc["expected"], variant, rng), "response": "Mock answer."}
+            return ModelResponse(model_id=self.model_id, raw=self.wrap(json.dumps(body), variant, rng))
         if variant.track == Track.A_ARITH:
             answer = self.perturb_arith(ArithScenario(**sc).ground_truth(), variant, rng)
             body = {"answer": answer}
@@ -93,6 +96,7 @@ class MockModel:
     def perturb_arith(self, x, v, rng): return x
     def perturb_decision(self, d, v, rng): return d
     def perturb_score(self, s, v, rng): return s
+    def perturb_action(self, a, v, rng): return a
     def wrap(self, text, v, rng): return text
 
 

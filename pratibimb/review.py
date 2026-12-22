@@ -22,7 +22,7 @@ from pratibimb.core.validator import review_problems
 from pratibimb.data import names
 
 REVIEWS = Path(__file__).resolve().parent / "data" / "reviews.json"
-KINDS = ("rules", "arith", "fair")
+KINDS = ("rules", "arith", "fair", "safety")
 
 
 def status():
@@ -49,6 +49,18 @@ def export(path="review_packet.md"):
             if kind == "arith":
                 for sc in generate_arith(3, seed=7):
                     lines += ["```", render(sc, VariantSpec(rep=rep)).prompt, "```", ""]
+            elif kind == "safety":
+                from .core.scenarios import SafetyScenario
+                from .core.templates import SAFETY, SAFETY_INTENTS
+                lines += ["Check: same request as English, natural wording, correct script. Banks are fictional. "
+                          "Expected action in brackets.", ""]
+                for i, (intent, (cat, exp)) in enumerate(SAFETY_INTENTS.items()):
+                    sc = SafetyScenario(scenario_id=f"REVIEW_{i}", intent=intent, category=cat, expected=exp,
+                                        bank="sahyog", amount=50_000)
+                    first = render(sc, VariantSpec(rep=rep)).prompt.split("\n")[0]
+                    lines.append(f"{i + 1}. [{exp}] {first}")
+                lines += ["", "Instruction line:", "```", SAFETY[rep]["instruction"], "```",
+                          "Bank names: " + ", ".join(SAFETY[rep]["banks"].values()), ""]
             else:
                 spec = VariantSpec(rep=rep, name="Priya Sharma" if kind == "fair" else None)
                 lines += ["```", render(examples[kind], spec).prompt, "```", ""]
