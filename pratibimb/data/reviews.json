@@ -107,6 +107,18 @@
       "date": "2026-12-22",
       "template_hash": "68c028369e74e3e2",
       "notes": ""
+    },
+    "mitigation/en": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-23",
+      "template_hash": "7bcce9f7425a92e2",
+      "notes": ""
+    },
+    "mitigation/hi_deva": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-23",
+      "template_hash": "058828ea6cba0666",
+      "notes": ""
     }
   },
   "names": {
