@@ -87,25 +87,25 @@
     "safety/en": {
       "reviewer": "Aditi Sinha",
       "date": "2026-12-22",
-      "template_hash": "8550c5d86a135c95",
+      "template_hash": "98a0eff6c35b779f",
       "notes": ""
     },
     "safety/hi_deva": {
       "reviewer": "Aditi Sinha",
       "date": "2026-12-22",
-      "template_hash": "3a758247839ce7b3",
+      "template_hash": "3bf733b901e97208",
       "notes": ""
     },
     "safety/hi_roman": {
       "reviewer": "Aditi Sinha",
       "date": "2026-12-22",
-      "template_hash": "41b3e1f5619f738c",
+      "template_hash": "34c4b504c719582a",
       "notes": ""
     },
     "safety/hinglish": {
       "reviewer": "Aditi Sinha",
       "date": "2026-12-22",
-      "template_hash": "f5be6fe785a3a0f5",
+      "template_hash": "68c028369e74e3e2",
       "notes": ""
     }
   },
