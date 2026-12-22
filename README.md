@@ -97,6 +97,13 @@ one identified model version (for Ollama: the weights digest); the recommendatio
 rejection rates; descriptive numbers use all trials. If qwen3:4b loops ("token repeat limit"), that answer is
 recorded as the model's failure (TRUNCATED), not retried forever.
 
+M3.4: the Ollama weights digest is pinned when a run starts and checked before and after every answer (a swap
+during an answer is never attributed to either model). Certificate rules are versioned: version 2 gives the
+paraphrase control a fixed meaningful effect (5 points; it is no longer judged against its own noise) and labels
+loan-rule examples with separate "decision correct" and "reasoning consistent" properties; version-1 certificates
+still verify exactly. `--experiment r` is a loan-rules-only language test (more power for the decision and
+self-contradiction questions).
+
 Safety rails: smoke mode never registers or certifies anything (confirmation is only a rehearsal inside the same
 `--smoke-limit` budget); a run that stops, errors or gets a substituted model, including from cached answers,
 exits non-zero and produces no verdict; the dry run shows the total call budget including confirmation.

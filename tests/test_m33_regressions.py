@@ -56,10 +56,10 @@ def test_ollama_digest_full_and_per_answer():
     chat = HttpResult(200, {}, json.dumps({"model": "qwen3:4b", "message": {"content": "{}"}, "done_reason": "stop"}))
     a = _ollama(lambda *x: chat, A)
     assert a.generate("p", GenConfig()).resolved_model == f"qwen3:4b@sha256:{A}"
-    a.fetch_digest = lambda: "b" * 64                       # weights re-pulled mid-run: visible on the next answer
-    assert a.generate("p", GenConfig()).resolved_model.endswith("b" * 64)
-    a.fetch_digest = lambda: None
-    assert a.generate("p", GenConfig()).resolved_model == "qwen3:4b"
+    a.fetch_digest = lambda: "b" * 64                       # weights re-pulled mid-run: never pass as the pinned model
+    assert a.generate("p", GenConfig()).resolved_model.endswith(OllamaAdapter.CHANGED)
+    n = _ollama(lambda *x: chat, None)
+    assert n.generate("p", GenConfig()).resolved_model == "qwen3:4b"   # no digest at all: unverifiable
 
 
 def test_loop_detection_is_exact_and_keeps_diagnostic():

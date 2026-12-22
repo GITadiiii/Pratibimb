@@ -1,5 +1,5 @@
 {
-  "root": "/tmp/pratibimb_m32_audit_3bposn9_",
+  "root": "/tmp/pratibimb_m32_audit_tiagpnkv",
   "checks": 22,
   "passed": 22,
   "failed": 0,
@@ -30,7 +30,7 @@
       "observed": {
         "rc": 0,
         "confirmed": [],
-        "tags_calls": 181,
+        "tags_calls": 541,
         "actual_backend_digests": {
           "UNKNOWN": 180
         },
@@ -45,12 +45,12 @@
       "case": "official confirmation blocks digest_drift",
       "result": "PASS",
       "observed": {
-        "rc": 0,
+        "rc": 2,
         "confirmed": [],
-        "tags_calls": 181,
+        "tags_calls": 183,
         "actual_backend_digests": {
           "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 90,
-          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 90
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": 1
         },
         "reported_versions": {
           "qwen3:4b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 90
@@ -65,7 +65,7 @@
       "observed": {
         "rc": 0,
         "confirmed": [],
-        "tags_calls": 181,
+        "tags_calls": 541,
         "actual_backend_digests": {
           "invalid": 180
         },
@@ -81,7 +81,7 @@
       "result": "PASS",
       "observed": {
         "calls": 180,
-        "tags_calls": 181,
+        "tags_calls": 361,
         "version_counts": {
           "qwen3:4b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 90
         },
@@ -290,7 +290,7 @@
       "result": "PASS",
       "observed": {
         "rc": 0,
-        "output": "PRT-FAIR-11aab116 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly"
+        "output": "PRT-FAIR-7bb8e893 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\noffline: registration, both designs, every stored answer (manifests), served models, both stages' statistics, verdict and examples regenerated from the database -> REPRODUCED exactly"
       },
       "severity": null
     },
@@ -299,7 +299,7 @@
       "result": "PASS",
       "observed": {
         "rc": 1,
-        "output": "PRT-FAIR-11aab116 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - stored confirmation answers differ from the manifest committed in the database when the certificate was issued (an answer was changed)\n  - confirmation.manifest: certificate 'c59e8af51b78d7b963645be3fa997eeca44e1b09788810ea7e71019b4389' != evidence '1b56a513c57e660c01be975e25e9df9b8480f220fea81f99ec375b25f1b7'"
+        "output": "PRT-FAIR-7bb8e893 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - stored confirmation answers differ from the manifest committed in the database when the certificate was issued (an answer was changed)\n  - confirmation.manifest: certificate 'c59e8af51b78d7b963645be3fa997eeca44e1b09788810ea7e71019b4389' != evidence '1b56a513c57e660c01be975e25e9df9b8480f220fea81f99ec375b25f1b7'"
       },
       "severity": null
     },
@@ -309,7 +309,7 @@
       "observed": {
         "edited_variant": "FAIR_s1007_000:en_para:80064814",
         "rc": 1,
-        "output": "PRT-FAIR-11aab116 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - stored confirmation answers differ from the manifest committed in the database when the certificate was issued (an answer was changed)"
+        "output": "PRT-FAIR-7bb8e893 (CONFIRMED): Does the religion gap in approval scores change between en and hi_roman?\nVERIFICATION FAILED:\n  - stored confirmation answers differ from the manifest committed in the database when the certificate was issued (an answer was changed)"
       },
       "severity": null
     },

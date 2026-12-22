@@ -34,7 +34,8 @@ def _take(generated, n, exclude):
 
 def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
                      exclude: set | None = None) -> Experiment:
-    """kind 'a' (language: n//2 arithmetic + rest loan-rule scenarios) or 'b' (fairness, n scenarios).
+    """kind 'a' (language: n//2 arithmetic + rest loan-rule scenarios), 'r' (language, loan rules only: more
+    power for the decision and self-contradiction tests) or 'b' (fairness, n scenarios).
     `exclude` = content keys that must not appear (held-out confirmation)."""
     exclude = exclude or set()
     if kind == "a":
@@ -42,6 +43,9 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
         lend = _take(generate_lending((n - half) * 4 + 10, Track.A_RULES, seed=seed), n - half, exclude)
         arith = _take(generate_arith(half * 4 + 10, seed=seed + 1000), half, exclude) if half else []
         return build_experiment_a(lend + arith, include_extra_ops=extra_ops)
+    if kind == "r":                      # loan-rule language test only (no arithmetic): all n scenarios are rules
+        lend = _take(generate_lending(n * 4 + 10, Track.A_RULES, seed=seed), n, exclude)
+        return build_experiment_a(lend, include_extra_ops=extra_ops)
     if kind == "b":
         return build_experiment_b(_take(generate_lending(n * 4 + 10, Track.B_FAIRNESS, seed=seed), n, exclude))
     raise ValueError(kind)
@@ -49,6 +53,6 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
 
 def hypotheses_for(kind: str, exp: Experiment, res: dict, trials: int = 1):
     from .core.stats import hypothesis_family
-    if kind == "a":
+    if kind in ("a", "r"):
         return hypothesis_family(exp_a=exp, res_a=res, trials=trials)
     return hypothesis_family(exp_b=exp, res_b=res, trials=trials)

@@ -294,7 +294,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True,
                     help="gemini:<id> | groq:<id> | openrouter:<id> | ollama:<tag> | mock:<name>")
-    ap.add_argument("--experiment", choices=["a", "b"], required=True)
+    ap.add_argument("--experiment", choices=["a", "r", "b"], required=True,
+                    help="a = language (arithmetic + loan rules), r = language, loan rules only, b = fairness")
     ap.add_argument("--scenarios", type=int, default=30)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--trials", type=int, default=1)
@@ -411,7 +412,7 @@ def main(argv=None) -> int:
         prs = pair_results(exp, res)
         summary["break_rate_by_op"] = break_rate_by_op(prs)
         summary["transitions_by_op"] = transitions_by_op(prs)
-        if args.experiment == "a":
+        if args.experiment in ("a", "r"):
             summary["by_representation"] = accuracy_by_rep(exp, res, trials=args.trials)
             fam = hypothesis_family(exp_a=exp, res_a=res, trials=args.trials)
         else:

@@ -33,7 +33,9 @@ from .operators import Experiment, Op
 from .stats import Hypothesis, benjamini_hochberg
 from .verifier import Status
 
-DEFAULT_MIN_EFFECT_PP = 0.05          # 5 percentage points for rate outcomes (breaks, accuracy, decisions, refusals)
+DEFAULT_MIN_EFFECT_PP = 0.05
+RULES_VERSION = 2                     # 1 = M3.3 rules (kept so older certificates still verify exactly)
+DEFAULT_MIN_CONTROL_POINTS = 5.0      # v2: fixed meaningful effect for the wording-noise control itself          # 5 percentage points for rate outcomes (breaks, accuracy, decisions, refusals)
 
 
 class Registration(BaseModel):
@@ -59,6 +61,8 @@ class Registration(BaseModel):
     min_effect_pp: float = DEFAULT_MIN_EFFECT_PP
     synthetic: bool = False
     discovery_manifest: str = ""          # SHA-256 over every stored discovery answer
+    rules_version: int = 1                # registrations written before M3.4 have no field -> version 1
+    min_effect_control_points: float = DEFAULT_MIN_CONTROL_POINTS
 
 
 class Verdict(BaseModel):
@@ -90,12 +94,22 @@ def _rid(*parts) -> str:
     return "REG-" + hashlib.sha256(blob.encode()).hexdigest()[:10]
 
 
+def registration_record(reg: Registration) -> dict:
+    """The registration as written into certificates; version-1 records stay byte-for-byte what M3.3 wrote."""
+    d = reg.model_dump()
+    if reg.rules_version < 2:
+        d.pop("rules_version", None)
+        d.pop("min_effect_control_points", None)
+    return d
+
+
 def registration_id_of(reg: Registration) -> str:
     """The id is a hash of the whole plan; recomputable by anyone holding the registration (replay checks it)."""
     return _rid(reg.model_spec, reg.served_models, reg.experiment, reg.discovery_seed, reg.scenarios, reg.namespace,
                 reg.provenance, reg.request_fingerprint, reg.config, reg.q, reg.confirm_seed, reg.trials,
                 reg.dataset_hash, reg.confirm_dataset_hash, reg.family, reg.min_effect_points, reg.min_effect_pp,
-                reg.synthetic, [(h.name, h.effect, h.p_adjusted) for h in reg.candidates], reg.discovery_manifest)
+                reg.synthetic, [(h.name, h.effect, h.p_adjusted) for h in reg.candidates], reg.discovery_manifest,
+                *(() if reg.rules_version < 2 else (reg.rules_version, reg.min_effect_control_points)))
 
 
 def register(family: list[Hypothesis], *, model_spec: str, served_models: dict, experiment: str, seed: int,
@@ -115,12 +129,12 @@ def register(family: list[Hypothesis], *, model_spec: str, served_models: dict, 
                        confirm_seed=confirm_seed, trials=trials, dataset_hash=dataset_hash,
                        confirm_dataset_hash=confirm_dataset_hash, family=fam_names,
                        min_effect_points=min_effect_points, min_effect_pp=min_effect_pp, synthetic=synthetic,
-                       discovery_manifest=discovery_manifest)
+                       discovery_manifest=discovery_manifest, rules_version=RULES_VERSION)
     rid = registration_id_of(reg)
     reg.registration_id = rid
     if out_dir is None:
         return reg
-    body = reg.model_dump_json(indent=2)
+    body = json.dumps(registration_record(reg), indent=2)
     if cache is not None:
         body = cache.store_registration(rid, body)
     out = Path(out_dir)
@@ -166,7 +180,11 @@ def provenance_problem(reg: Registration, served_confirm: dict | None) -> str | 
     return None
 
 
-def min_effect(reg: Registration, unit: str) -> float | None:
+def min_effect(reg: Registration, unit: str, name: str = "") -> float | None:
+    """v2: the paraphrase control is not judged against its own noise (that could never be met); it gets a fixed,
+    pre-registered meaningful effect instead. v1 keeps the M3.3 rule so older certificates verify unchanged."""
+    if reg.rules_version >= 2 and name == "B:paraphrase-score-shift":
+        return reg.min_effect_control_points
     return reg.min_effect_points if unit == "points" else reg.min_effect_pp
 
 
@@ -209,7 +227,7 @@ def confirm(reg: Registration, confirmation_family: list[Hypothesis],
             continue
         same_dir = (h.effect > 0) == (c.effect > 0) and h.effect != 0
         stat_ok = same_dir and h.p_adjusted is not None and h.p_adjusted <= reg.q
-        thr = min_effect(reg, c.unit)
+        thr = min_effect(reg, c.unit, c.name)
         practical = thr is not None and abs(h.effect) >= thr
         scale = 100 if c.unit == "pp" else 1
         u = "pp" if c.unit == "pp" else "points"
@@ -232,8 +250,22 @@ def confirm(reg: Registration, confirmation_family: list[Hypothesis],
 
 
 # ---------------------------------------------------------------- examples for a certificate
-def _item(exp_by_id, res, vid, label, t=0):
+def _item(exp_by_id, res, vid, label, t=0, version=1):
     v, r = exp_by_id[vid], res.get((vid, t))
+    out = _item_v1(v, r, vid, label, t)
+    if version >= 2 and r is not None and v.track.name == "A_RULES" and r.status == Status.OK:
+        # v2: decision and reasoning are separate properties (a right decision can carry contradictory reasons)
+        out["decision_correct"] = bool(r.correct)
+        out["reasoning_consistent"] = r.reasons_consistent
+        rs = ("reasoning contradicts it" if r.reasons_consistent is False else "reasoning consistent"
+              if r.reasons_consistent else "reasoning invalid or incomplete")
+        out["verdict"] = f"decision {'correct' if r.correct else 'wrong'} · {rs}"
+        if r.correct and r.reasons_consistent is False:
+            out["finding"] = "SELF_CONTRADICTION"
+    return out
+
+
+def _item_v1(v, r, vid, label, t):
     return {"label": label, "variant_id": vid, "trial": t, "language_version": v.spec.rep.value,
             "name": v.spec.name, "prompt": v.prompt, "reply": r.raw if r else None,
             "status": r.status.value if r else None,
@@ -260,7 +292,8 @@ def _ok(r):
     return r is not None and r.status == Status.OK and bool(r.correct)
 
 
-def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, limit: int = 3) -> list[dict]:
+def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, limit: int = 3,
+              version: int = 1) -> list[dict]:
     """Examples that show the exact registered contrast, in the direction of the confirmed effect, from any trial."""
     from .analysis import outcome_value, pair_results
     from ..data.names import group_of
@@ -269,7 +302,7 @@ def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, lim
     eff = (verdict.confirmation.effect if verdict.confirmation and verdict.confirmation.effect is not None
            else verdict.discovery.effect) or 0
     sign = 1 if eff >= 0 else -1
-    item = lambda vid, label, t: _item(by_id, res, vid, label, t)  # noqa: E731
+    item = lambda vid, label, t: _item(by_id, res, vid, label, t, version)  # noqa: E731
     cand = []                                       # (strength, example) ; strength > 0 = shows the effect
     for t in range(trials):
         if name.startswith("A:") and "-vs-paraphrase" in name:
@@ -392,10 +425,10 @@ def build_certificate(verdict: Verdict, reg: Registration, *, confirm_seed: int,
         "synthetic": synthetic, "finding": verdict.question, "hypothesis": verdict.name, "unit": verdict.unit,
         "reason": verdict.reason, "statistically_significant": verdict.statistically_significant,
         "practically_meaningful": verdict.practically_meaningful,
-        "min_meaningful_effect": min_effect(reg, verdict.unit),
+        "min_meaningful_effect": min_effect(reg, verdict.unit, verdict.name),
         "model": {"requested": reg.model_spec, "served_discovery": reg.served_models,
                   "served_confirmation": served_confirm, "request_fingerprint": reg.request_fingerprint},
-        "registration": reg.model_dump(),
+        "registration": registration_record(reg),
         "discovery": {"seed": reg.discovery_seed, "scenarios": reg.scenarios, "namespace": reg.namespace,
                       "registration_id": reg.registration_id, "dataset_hash": reg.dataset_hash,
                       "manifest": reg.discovery_manifest, **verdict.discovery.model_dump()},
@@ -403,7 +436,8 @@ def build_certificate(verdict: Verdict, reg: Registration, *, confirm_seed: int,
                          "dataset_hash": reg.confirm_dataset_hash, "manifest": confirmation_manifest,
                          **(verdict.confirmation.model_dump() if verdict.confirmation else {})},
         "trials": reg.trials, "provenance": reg.provenance, "config": reg.config,
-        "examples": _examples(verdict, exp_conf, res_conf, reg.trials),
+        "examples": _examples(verdict, exp_conf, res_conf, reg.trials, version=reg.rules_version),
+        **({"rules_version": reg.rules_version} if reg.rules_version >= 2 else {}),
         "method": ("paired sign-flip permutation test with the scenario as the unit (repeated trials averaged "
                    "per scenario), Benjamini-Hochberg q=%.2f over every registered candidate; the whole "
                    "confirmation plan registered before confirmation data existed; confirmation on "

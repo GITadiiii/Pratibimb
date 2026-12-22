@@ -460,6 +460,7 @@ class OllamaAdapter(_HttpAdapter):
         self.url = f"{base}/api/chat"
         self._digest: str | None = None
         self._digest_tried = False
+        self.pinned: str | None = None      # digest expected for the whole run (set on first use)
 
     def fetch_digest(self) -> str | None:
         """Full SHA-256 digest of the weights behind the tag (from /api/tags), validated; None if unavailable or
@@ -499,9 +500,28 @@ class OllamaAdapter(_HttpAdapter):
                                  finish_reason="repeat_limit", provider_flag="truncated")
         return None
 
+    CHANGED = "#weights-changed-during-answer"
+
+    def generate(self, prompt, config, **kw):
+        """The digest is read BEFORE and AFTER every answer and compared with the digest pinned at the start of the
+        run. If they differ (a re-pull or swap while the answer was produced), the answer is labelled with a
+        non-matching identity, so a run that refuses substitution never accepts it, and no finding can use it."""
+        if self.pinned is None:
+            self.pinned = self.weights_digest(refresh=True)
+        before = self.weights_digest(refresh=True)
+        self._turn_digest = before
+        resp = super().generate(prompt, config, **kw)
+        after = self.weights_digest(refresh=True)
+        if resp.resolved_model and (before != after or before != self.pinned):
+            tag = resp.resolved_model.split("@")[0]
+            resp = resp.model_copy(update={"resolved_model": f"{tag}{self.CHANGED}"})
+        return resp
+
     def _served_id(self, tag):
-        """Served identity of THIS answer: the tag plus the digest read now (a re-pull mid-run is visible)."""
-        d = self.weights_digest(refresh=True)
+        """Served identity of THIS answer: tag + the digest read just before it was generated."""
+        d = getattr(self, "_turn_digest", None)
+        if d is None and not hasattr(self, "_turn_digest"):
+            d = self.weights_digest(refresh=True)
         return f"{tag}@sha256:{d}" if d and tag else tag
 
     @classmethod
@@ -541,7 +561,10 @@ class OllamaAdapter(_HttpAdapter):
 
     def fingerprint(self, config):
         url, _, payload = self.build("<<PROMPT>>", config)
-        blob = json.dumps({"url": url, "payload": payload, "account": "local", "weights": self.weights_digest()},
+        d = self.weights_digest()
+        if self.pinned is None:
+            self.pinned = d                  # the run's expected weights, fixed when the run is planned
+        blob = json.dumps({"url": url, "payload": payload, "account": "local", "weights": d},
                           sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
