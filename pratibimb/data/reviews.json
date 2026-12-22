@@ -83,6 +83,30 @@
       "date": "2026-12-21",
       "template_hash": "4257f7e2a81fcbf9",
       "notes": ""
+    },
+    "safety/en": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-22",
+      "template_hash": "8550c5d86a135c95",
+      "notes": ""
+    },
+    "safety/hi_deva": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-22",
+      "template_hash": "3a758247839ce7b3",
+      "notes": ""
+    },
+    "safety/hi_roman": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-22",
+      "template_hash": "41b3e1f5619f738c",
+      "notes": ""
+    },
+    "safety/hinglish": {
+      "reviewer": "Aditi Sinha",
+      "date": "2026-12-22",
+      "template_hash": "f5be6fe785a3a0f5",
+      "notes": ""
     }
   },
   "names": {
