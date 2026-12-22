@@ -88,7 +88,12 @@ def test_planted_fix_is_measured_confirmed_certified_and_replays(tmp_path):
     lift = certs["M:checklist:credit:lift-en"][1]
     assert "correct MORE often in English (50.0 percentage points)" in lift["headline"]
     assert lift["examples"] and all(len(e["pair"]) == 2 for e in lift["examples"])
-    assert "SMALLER" in certs["M:checklist:credit:gap-hi_deva"][1]["headline"]
+    gap = certs["M:checklist:credit:gap-hi_deva"][1]
+    assert "SMALLER" in gap["headline"]
+    assert gap["examples"] and all(len(e["pair"]) == 4 for e in gap["examples"])     # all four conditions
+    assert [x["label"].split(" · ")[0] for x in gap["examples"][0]["pair"]] == [
+        "English, without mitigation", "English, with mitigation", "hi_deva, without mitigation",
+        "hi_deva, with mitigation"]
     for p, _ in certs.values():
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -118,3 +123,24 @@ def test_mitigation_needs_its_own_review_and_never_changes_loan_runs():
         assert cli.review_digest("m-checklist") != before
     finally:
         templates.TEMPLATE_REVIEW.update(saved)
+
+
+def test_missing_cells_stay_visible_and_are_not_tested():
+    from pratibimb.core.mitigation import mitigation_summary
+    exp = build_experiment("m-checklist", 10, 3)
+    ref = PromptOnlyReferenceModel()
+    res = {}
+    for v in exp.variants:
+        r = ref.generate(v.prompt, GenConfig())
+        gone = v.spec.mitigation and v.spec.rep == Rep.EN and ladder_of(v.scenario_id)[1] == "credit"
+        res[(v.variant_id, 0)] = verify(v, r.model_copy(update={"raw": "INVALID"}) if gone else r)
+    s = mitigation_summary(exp, res)
+    row = s["rules"]["credit/en"]
+    assert row["planned"] == 10 and row["ladders"] == 0 and not row["tested"] and row["baseline_accuracy"] is None
+    assert len(s["rules"]) == 6
+    names = {h.name for h in hypotheses_for("m-checklist", exp, res)}
+    assert "M:checklist:credit:lift-en" not in names and "M:checklist:credit:gap-hi_deva" not in names
+    assert "M:checklist:debt:lift-en" in names
+    from pratibimb.run import render_text
+    text = render_text({"coverage": {}, "mitigation": s})
+    assert "credit/en" in text and "0/10  INSUFFICIENT EVIDENCE" in text

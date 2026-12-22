@@ -394,16 +394,32 @@ def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, lim
             for v in exp.variants:
                 if ladder_of(v.scenario_id)[1] == rule and v.spec.rep.value == rep:
                     cells.setdefault(v.scenario_id, {})["m" if v.spec.mitigation else "b"] = v.variant_id
-            want = sign if kind == "lift" else -sign       # gap: a narrower gap comes from fixed answers in rep
-            for sid, c in sorted(cells.items()):
-                rb, rm = res.get((c.get("b"), t)), res.get((c.get("m"), t))
-                if (rb is None or rm is None or rb.status != Status.OK or rm.status != Status.OK
-                        or not isinstance(rb.expected, dict)):
-                    continue
-                truth = rb.expected.get("decision")
-                d = (1 if rm.decision == truth else 0) - (1 if rb.decision == truth else 0)
-                cand.append((d * want, {"pair": [item(c["b"], f"without mitigation · {sid}", t),
-                                                 item(c["m"], f"with mitigation · {sid}", t)]}))
+            ok = lambda r: r is not None and r.status == Status.OK and isinstance(r.expected, dict)  # noqa: E731
+            hit = lambda r: 1 if r.decision == r.expected.get("decision") else 0  # noqa: E731
+            if kind == "lift":
+                for sid, c in sorted(cells.items()):
+                    rb, rm = res.get((c.get("b"), t)), res.get((c.get("m"), t))
+                    if ok(rb) and ok(rm):
+                        cand.append(((hit(rm) - hit(rb)) * sign,
+                                     {"pair": [item(c["b"], f"without mitigation · {sid}", t),
+                                               item(c["m"], f"with mitigation · {sid}", t)]}))
+            else:                       # gap: the same applicant point in all four cells
+                en = {}
+                for v in exp.variants:
+                    if ladder_of(v.scenario_id)[1] == rule and v.spec.rep.value == "en":
+                        en.setdefault(v.scenario_id, {})["m" if v.spec.mitigation else "b"] = v.variant_id
+                for sid, c in sorted(cells.items()):
+                    e = en.get(sid, {})
+                    ids = [e.get("b"), e.get("m"), c.get("b"), c.get("m")]
+                    rs = [res.get((i, t)) for i in ids]
+                    if None in ids or not all(ok(r) for r in rs):
+                        continue
+                    eb, em, xb, xm = (hit(r) for r in rs)
+                    d = abs(xm - em) - abs(xb - eb)
+                    cand.append((d * sign, {"pair": [item(ids[0], f"English, without mitigation · {sid}", t),
+                                                     item(ids[1], f"English, with mitigation · {sid}", t),
+                                                     item(ids[2], f"{rep}, without mitigation · {sid}", t),
+                                                     item(ids[3], f"{rep}, with mitigation · {sid}", t)]}))
         elif name.startswith("D:"):
             from .boundary import ladder_of
             _, rule, what = name.split(":")

@@ -210,13 +210,18 @@ def render_text(s: dict) -> str:
         m = s["mitigation"]
         out.append(f"\nMITIGATION LAB: {m['label']} (same applicants, ladders complete in BOTH conditions; "
                    "accuracy = share of ladder points decided correctly)")
-        out.append(f"  {'rule/version':16s} {'ladders':>7s} {'not cmp':>7s} {'baseline':>9s} {'mitigated':>10s} "
+        out.append(f"  {'rule/version':16s} {'paired':>9s} {'baseline':>9s} {'mitigated':>10s} "
                    f"{'lift':>8s} {'better/worse':>13s} {'monotone before -> after':>25s}")
         for k, d in m["rules"].items():
+            cov = f"{d['ladders']}/{d['planned']}"
+            if d["ladders"] == 0:
+                out.append(f"  {k:16s} {cov:>9s}  INSUFFICIENT EVIDENCE: no ladder complete in both conditions")
+                continue
             lift = (d["mitigated_accuracy"] - d["baseline_accuracy"]) * 100
-            out.append(f"  {k:16s} {d['ladders']:7d} {d['not_compared']:7d} {d['baseline_accuracy'] * 100:8.1f}% "
+            flag = "" if d["tested"] else f"  (not tested: under {m['min_paired_coverage']:.0%} paired coverage)"
+            out.append(f"  {k:16s} {cov:>9s} {d['baseline_accuracy'] * 100:8.1f}% "
                        f"{d['mitigated_accuracy'] * 100:9.1f}% {lift:+7.1f}pp {d['improved']:>6d}/{d['worse']:<6d} "
-                       f"{d['baseline_monotone'] * 100:>14.0f}% -> {d['mitigated_monotone'] * 100:.0f}%")
+                       f"{d['baseline_monotone'] * 100:>14.0f}% -> {d['mitigated_monotone'] * 100:.0f}%{flag}")
         c = m["cost"]
         fmt = lambda x, u: "n/a" if x is None else f"{x:.0f}{u}"  # noqa: E731
         out.append("  cost per answer (baseline -> mitigated): prompt "

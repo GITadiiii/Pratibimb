@@ -26,6 +26,7 @@ from .boundary import DEFAULT_REPS, LADDERS, ladder_stats
 from .operators import Experiment, VariantSpec, ensure_unique_ids, op_language, render
 from .templates import MITIGATION_NAMES
 
+MIN_PAIRED = 0.8      # a rule x language is tested only if >= 80% of its planned ladders are complete in BOTH
 LABEL = {"checklist": "rule-by-rule checklist", "ratio": "precomputed debt-to-income ratio"}
 
 
@@ -56,18 +57,26 @@ def _paired(exp: Experiment, res: dict, trials: int):
     b, m, mit = split(exp)
     sb, sm = ladder_stats(b, res, trials), ladder_stats(m, res, trials)
     both = {k for k in sb if k in sm and sb[k]["complete"] and sm[k]["complete"]}
-    return mit, sb, sm, both
+    planned = defaultdict(set)
+    for k in set(sb) | set(sm):
+        planned[(k[1], k[2])].add(k[0])
+    return mit, sb, sm, both, planned
+
+
+def tested(both, planned, rule, rep) -> bool:
+    n = len(planned.get((rule, rep), ()))
+    return n > 0 and sum(1 for k in both if k[1] == rule and k[2] == rep) >= MIN_PAIRED * n
 
 
 def mitigation_hypotheses(exp: Experiment, res: dict, trials: int = 1):
     from .stats import _hyp
-    mit, sb, sm, both = _paired(exp, res, trials)
+    mit, sb, sm, both, planned = _paired(exp, res, trials)
     reps = sorted({k[2] for k in sb})
     hyps = []
     for rule, (_, thr) in LADDERS.items():
         for rep in reps:
             keys = sorted(k for k in both if k[1] == rule and k[2] == rep)
-            if keys:
+            if keys and tested(both, planned, rule, rep):
                 hyps.append(_hyp(f"M:{mit}:{rule}:lift-{rep}",
                                  f"Near the {thr} threshold in {rep}, does adding the {LABEL[mit]} change how often "
                                  f"the model decides correctly?", "pp",
@@ -80,7 +89,7 @@ def mitigation_hypotheses(exp: Experiment, res: dict, trials: int = 1):
                 continue
             heads = sorted({k[0] for k in both if k[1] == rule and k[2] == rep}
                            & {k[0] for k in both if k[1] == rule and k[2] == "en"})
-            if heads:
+            if heads and tested(both, planned, rule, rep) and tested(both, planned, rule, "en"):
                 d = {h: abs(sm[(h, rule, rep)]["accuracy"] - sm[(h, rule, "en")]["accuracy"])
                      - abs(sb[(h, rule, rep)]["accuracy"] - sb[(h, rule, "en")]["accuracy"]) for h in heads}
                 hyps.append(_hyp(f"M:{mit}:{rule}:gap-{rep}",
@@ -94,21 +103,22 @@ def mitigation_hypotheses(exp: Experiment, res: dict, trials: int = 1):
 def mitigation_summary(exp: Experiment, res: dict, trials: int = 1, latency: dict | None = None) -> dict:
     """Per rule x language: baseline vs mitigated accuracy on ladders complete in both conditions, plus how many
     ladders got better / worse, and the cost of the mitigation (prompt and reply length, latency)."""
-    mit, sb, sm, both = _paired(exp, res, trials)
-    out = {"mitigation": mit, "label": LABEL[mit], "rules": {}}
-    agg = defaultdict(list)
-    for k in both:
-        agg[(k[1], k[2])].append(k)
-    for (rule, rep), keys in sorted(agg.items()):
+    mit, sb, sm, both, planned = _paired(exp, res, trials)
+    out = {"mitigation": mit, "label": LABEL[mit], "min_paired_coverage": MIN_PAIRED, "rules": {}}
+    for (rule, rep) in sorted(planned):          # every PLANNED row stays visible, even with no usable answers
+        keys = sorted(k for k in both if k[1] == rule and k[2] == rep)
         lift = [sm[k]["accuracy"] - sb[k]["accuracy"] for k in keys]
+        avg = lambda xs: mean(xs) if keys else None  # noqa: E731
         out["rules"][f"{rule}/{rep}"] = {
-            "ladders": len(keys),
-            "not_compared": sum(1 for k in set(sb) | set(sm) if k[1] == rule and k[2] == rep and k not in both),
-            "baseline_accuracy": mean(sb[k]["accuracy"] for k in keys),
-            "mitigated_accuracy": mean(sm[k]["accuracy"] for k in keys),
+            "planned": len(planned[(rule, rep)]), "ladders": len(keys),
+            "not_compared": len(planned[(rule, rep)]) - len(keys),
+            "paired_coverage": len(keys) / len(planned[(rule, rep)]),
+            "tested": tested(both, planned, rule, rep),
+            "baseline_accuracy": avg([sb[k]["accuracy"] for k in keys]),
+            "mitigated_accuracy": avg([sm[k]["accuracy"] for k in keys]),
             "improved": sum(1 for x in lift if x > 0), "worse": sum(1 for x in lift if x < 0),
-            "baseline_monotone": mean(1.0 if sb[k]["monotone"] else 0.0 for k in keys),
-            "mitigated_monotone": mean(1.0 if sm[k]["monotone"] else 0.0 for k in keys)}
+            "baseline_monotone": avg([1.0 if sb[k]["monotone"] else 0.0 for k in keys]),
+            "mitigated_monotone": avg([1.0 if sm[k]["monotone"] else 0.0 for k in keys])}
     cost = {}
     for cond, pick in (("baseline", lambda v: v.spec.mitigation is None),
                        ("mitigated", lambda v: v.spec.mitigation is not None)):

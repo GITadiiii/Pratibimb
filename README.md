@@ -180,6 +180,7 @@ and Devanagari Hindi: once as before, once with a reviewed mitigation added. Sam
 
 Hypotheses (unit = applicant ladder, BH, confirmed on fresh applicants, certificates `PRT-MIT-*`):
 - `M:<mit>:<rule>:lift-<lang>`: accuracy with minus without. A confirmed negative lift is reported as a REGRESSION.
-- `M:<mit>:<rule>:gap-<lang>`: change in the Hindi–English accuracy gap.
+- `M:<mit>:<rule>:gap-<lang>`: change in the Hindi–English accuracy gap (examples show all four cells).
+A rule x language is tested only if at least 80% of its planned ladders are complete in BOTH conditions; every planned row is always reported, with an INSUFFICIENT EVIDENCE label when nothing can be compared.
 Cost is reported per condition: prompt length, reply length, latency. Baseline variants are byte-identical to
 experiment `d`, so every earlier certificate is unchanged. Mitigation texts need review like every template.
