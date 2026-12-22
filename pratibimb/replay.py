@@ -138,7 +138,7 @@ def plain_headline(c: dict) -> str:
                 confirmed=c["status"] == "CONFIRMED", reason=c["reason"],
                 statistically_significant=c.get("statistically_significant", False),
                 practically_meaningful=c.get("practically_meaningful", False))
-    return headline(v)
+    return headline(v, c.get("rules_version", 1))
 
 
 def main(argv=None) -> int:

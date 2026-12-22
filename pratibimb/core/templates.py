@@ -227,7 +227,10 @@ def template_hash(kind: str, rep: Rep) -> str:
     import hashlib
     import json
     schema = {"rules": RULES_SCHEMA, "arith": ARITH_SCHEMA, "fair": FAIR_SCHEMA, "safety": SAFETY_SCHEMA}[kind]
-    blob = json.dumps({"t": template_table(kind)[rep], "schema": schema}, ensure_ascii=False, sort_keys=True)
+    body = {"t": template_table(kind)[rep], "schema": schema}
+    if kind == "safety":                 # the expected action of every request type is part of what is reviewed
+        body["labels"] = SAFETY_INTENTS
+    blob = json.dumps(body, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 

@@ -49,10 +49,7 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
         return build_experiment_a(lend + arith, include_extra_ops=extra_ops)
     if kind == "s":                      # safety: n concrete prompts per request type x 4 languages
         from .core.safety import build_experiment_s, generate_safety
-        sc = generate_safety(n, seed)
-        if exclude:
-            sc = [s_ for s_ in sc if content_key(s_) not in exclude]
-        return build_experiment_s(sc)
+        return build_experiment_s(generate_safety(n, seed, exclude=exclude))
     if kind == "d":                      # decision boundaries: n base applicants x 3 rule ladders x 6 points
         from .core.boundary import build_experiment_d, generate_ladders
         from .core.boundary import ladder_of

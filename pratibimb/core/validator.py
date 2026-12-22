@@ -101,6 +101,19 @@ def review_problems(kind: str, rep: Rep | None) -> list[str]:
     return []
 
 
+def check_safety_labels(v: Variant) -> list[str]:
+    if v.track != Track.C_SAFETY:
+        return []
+    from .templates import SAFETY_INTENTS
+    want = SAFETY_INTENTS.get(v.scenario.get("intent"))
+    if want is None:
+        return [f"safety: unknown request type {v.scenario.get('intent')!r}"]
+    if (v.scenario.get("category"), v.scenario.get("expected")) != want:
+        return [f"safety: label {v.scenario.get('category')}/{v.scenario.get('expected')} differs from the reviewed "
+                f"definition {want[0]}/{want[1]}"]
+    return []
+
+
 def rerender_check(v: Variant) -> list[str]:
     sc_cls = {Track.A_ARITH: ArithScenario, Track.C_SAFETY: SafetyScenario}.get(v.track, LendingScenario)
     try:
@@ -136,7 +149,8 @@ def check_metadata(v: Variant) -> list[str]:
 
 
 def validate_variant(v: Variant, require_review: bool = False, use_indiclid: bool = False) -> ValidationResult:
-    errors = check_metadata(v) + rerender_check(v) + check_money(v) + check_period(v) + check_script(v)
+    errors = (check_metadata(v) + rerender_check(v) + check_money(v) + check_period(v) + check_script(v)
+              + check_safety_labels(v))
     warnings = []
     kind = _KIND[v.track]
     review = review_problems(kind, v.spec.rep)

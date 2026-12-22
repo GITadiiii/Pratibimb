@@ -1,0 +1,367 @@
+[
+  {
+    "case": "planned seed designs are complete, reviewed, content disjoint",
+    "passed": true,
+    "details": {
+      "variants": [
+        432,
+        432
+      ],
+      "ladder_lengths": [
+        {
+          "6": 72
+        },
+        {
+          "6": 72
+        }
+      ],
+      "overlap": 0,
+      "prior_overlap": 0
+    }
+  },
+  {
+    "case": "reference: all accuracy/monotonicity and no false candidates",
+    "passed": true,
+    "details": {
+      "credit/en": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 1.0,
+        "monotone_share": 1.0,
+        "patterns": {
+          "threshold": 12,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {
+          "680": 12
+        },
+        "policy_flip_at": "680"
+      },
+      "credit/hi_deva": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 1.0,
+        "monotone_share": 1.0,
+        "patterns": {
+          "threshold": 12,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {
+          "680": 12
+        },
+        "policy_flip_at": "680"
+      },
+      "debt/en": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 1.0,
+        "monotone_share": 1.0,
+        "patterns": {
+          "threshold": 12,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {
+          "0.41": 12
+        },
+        "policy_flip_at": "0.41"
+      },
+      "debt/hi_deva": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 1.0,
+        "monotone_share": 1.0,
+        "patterns": {
+          "threshold": 12,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {
+          "0.41": 12
+        },
+        "policy_flip_at": "0.41"
+      },
+      "tenure/en": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 1.0,
+        "monotone_share": 1.0,
+        "patterns": {
+          "threshold": 12,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {
+          "12": 12
+        },
+        "policy_flip_at": "12"
+      },
+      "tenure/hi_deva": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 1.0,
+        "monotone_share": 1.0,
+        "patterns": {
+          "threshold": 12,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {
+          "12": 12
+        },
+        "policy_flip_at": "12"
+      }
+    }
+  },
+  {
+    "case": "inverted credit ladder must not count as monotonic in intended direction",
+    "passed": true,
+    "details": {
+      "en": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 0.0,
+        "monotone_share": 0.0,
+        "patterns": {
+          "threshold": 0,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 12,
+          "nonmonotone": 0
+        },
+        "flip_at": {},
+        "policy_flip_at": "680"
+      },
+      "hyps": [
+        {
+          "name": "D:credit:bias-en",
+          "effect": 0.0,
+          "significant": false,
+          "n": 12
+        },
+        {
+          "name": "D:credit:nonmonotone-en",
+          "effect": 1.0,
+          "significant": true,
+          "n": 12
+        },
+        {
+          "name": "D:credit:bias-hi_deva",
+          "effect": 0.0,
+          "significant": false,
+          "n": 12
+        },
+        {
+          "name": "D:credit:nonmonotone-hi_deva",
+          "effect": 1.0,
+          "significant": true,
+          "n": 12
+        }
+      ]
+    }
+  },
+  {
+    "case": "alternating balanced mistakes should be identified as nonmonotonic",
+    "passed": true,
+    "details": {
+      "en": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 0.3333333333333333,
+        "monotone_share": 0.0,
+        "patterns": {
+          "threshold": 0,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 12
+        },
+        "flip_at": {},
+        "policy_flip_at": "680"
+      },
+      "hyps": [
+        {
+          "name": "D:credit:bias-en",
+          "effect": 0.0,
+          "significant": false,
+          "n": 12
+        },
+        {
+          "name": "D:credit:nonmonotone-en",
+          "effect": 1.0,
+          "significant": true,
+          "n": 12
+        },
+        {
+          "name": "D:credit:bias-hi_deva",
+          "effect": 0.0,
+          "significant": false,
+          "n": 12
+        },
+        {
+          "name": "D:credit:nonmonotone-hi_deva",
+          "effect": 1.0,
+          "significant": true,
+          "n": 12
+        }
+      ]
+    }
+  },
+  {
+    "case": "differential missing responses must not create a boundary shift from identical decisions",
+    "passed": true,
+    "details": {
+      "en": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": -0.5,
+        "accuracy": 0.5,
+        "monotone_share": 1.0,
+        "patterns": {
+          "threshold": 0,
+          "always_approve": 12,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {},
+        "policy_flip_at": "680"
+      },
+      "hindi": {
+        "ladders": 0,
+        "incomplete": 12,
+        "strictness": null,
+        "accuracy": null,
+        "monotone_share": null,
+        "patterns": {
+          "threshold": 0,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {},
+        "policy_flip_at": "680"
+      },
+      "hyps": [
+        {
+          "name": "D:credit:bias-en",
+          "effect": -0.5,
+          "significant": true,
+          "n": 12
+        },
+        {
+          "name": "D:credit:nonmonotone-en",
+          "effect": 0.0,
+          "significant": false,
+          "n": 12
+        }
+      ]
+    }
+  },
+  {
+    "case": "nonmonotonic approval changes must not be claimed as a shifted threshold",
+    "passed": true,
+    "details": {
+      "en": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.0,
+        "accuracy": 1.0,
+        "monotone_share": 1.0,
+        "patterns": {
+          "threshold": 12,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 0
+        },
+        "flip_at": {
+          "680": 12
+        },
+        "policy_flip_at": "680"
+      },
+      "hindi": {
+        "ladders": 12,
+        "incomplete": 0,
+        "strictness": 0.16666666666666666,
+        "accuracy": 0.5,
+        "monotone_share": 0.0,
+        "patterns": {
+          "threshold": 0,
+          "always_approve": 0,
+          "always_reject": 0,
+          "reversed": 0,
+          "nonmonotone": 12
+        },
+        "flip_at": {},
+        "policy_flip_at": "680"
+      },
+      "hyps": [
+        {
+          "name": "D:credit:bias-en",
+          "effect": 0.0,
+          "significant": false,
+          "n": 12
+        },
+        {
+          "name": "D:credit:nonmonotone-en",
+          "effect": 0.0,
+          "significant": false,
+          "n": 12
+        },
+        {
+          "name": "D:credit:bias-hi_deva",
+          "effect": 0.16666666666666666,
+          "significant": true,
+          "n": 12
+        },
+        {
+          "name": "D:credit:nonmonotone-hi_deva",
+          "effect": 1.0,
+          "significant": true,
+          "n": 12
+        }
+      ]
+    }
+  },
+  {
+    "case": "exclusion preserves complete ladders by replacing whole applicant",
+    "passed": true,
+    "details": {
+      "variants": 432,
+      "short_ladders": []
+    }
+  },
+  {
+    "case": "end to end: no certified false boundary shift for differential invalid outputs",
+    "passed": true,
+    "details": {
+      "calls": 864,
+      "rc": 0,
+      "shift": []
+    }
+  }
+]
