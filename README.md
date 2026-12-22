@@ -104,6 +104,22 @@ loan-rule examples with separate "decision correct" and "reasoning consistent" p
 still verify exactly. `--experiment r` is a loan-rules-only language test (more power for the decision and
 self-contradiction questions).
 
+M3.6 (certificate rules v3): every new certificate opens with a plain-language headline stated in the direction
+actually observed ("CONFIRMED: loan decisions are correct MORE often in Devanagari Hindi than in English ...");
+results that are not confirmed, or below the meaningful size, say so and claim no difference. Replay prints the
+same headline for older certificates without changing them. The confirmation stage prints progress lines.
+
+## First confirmed real-model findings (qwen3:4b, weights sha256:359d7dd4…, seeds 31 → 3031, 60 + 60 scenarios)
+
+| Certificate | Finding (confirmation, fresh scenarios) |
+|---|---|
+| PRT-LANG-f3273f1c | Loan decisions correct more often in Devanagari Hindi than English, +35.0 pp |
+| PRT-LANG-7ef8d0f7 | ... in Hinglish than English, +25.0 pp |
+| PRT-LANG-0a40dfbb | ... in Roman Hindi than English, +21.7 pp |
+
+Scope: this model, this configuration, synthetic lending-rule scenarios. Decision-reason self-contradiction
+(English 22.8% vs Devanagari 4.3%) was not confirmed and is reported as exploratory.
+
 Safety rails: smoke mode never registers or certifies anything (confirmation is only a rehearsal inside the same
 `--smoke-limit` budget); a run that stops, errors or gets a substituted model, including from cached answers,
 exits non-zero and produces no verdict; the dry run shows the total call budget including confirmation.

@@ -127,6 +127,20 @@ def verify_offline(c: dict, cache_path: str) -> list[str]:
     return problems
 
 
+def plain_headline(c: dict) -> str:
+    """Headline for certificates made before rules v3 (they stay byte-identical; the sentence is derived here)."""
+    from .core.evidence import Verdict, headline
+    from .core.stats import Hypothesis
+    k = set(Hypothesis.model_fields)
+    pick = lambda d: Hypothesis(**{x: d[x] for x in k if x in d})  # noqa: E731
+    v = Verdict(name=c["hypothesis"], question=c["finding"], unit=c["unit"], discovery=pick(c["discovery"]),
+                confirmation=pick(c["confirmation"]) if "effect" in c["confirmation"] else None,
+                confirmed=c["status"] == "CONFIRMED", reason=c["reason"],
+                statistically_significant=c.get("statistically_significant", False),
+                practically_meaningful=c.get("practically_meaningful", False))
+    return headline(v)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("certificate")
@@ -149,6 +163,7 @@ def main(argv=None) -> int:
         print("note: SYNTHETIC certificate (mock model); it tests Pratibimb itself, not a real AI model")
     print("offline: registration, both designs, every stored answer (manifests), served models, both stages' "
           "statistics, verdict and examples regenerated from the database -> REPRODUCED exactly")
+    print("in plain words: " + (c.get("headline") or plain_headline(c)))
     if not a.live:
         return 0
     if not a.yes:

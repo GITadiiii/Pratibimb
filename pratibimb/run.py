@@ -207,7 +207,7 @@ def render_text(s: dict) -> str:
     return "\n".join(out)
 
 
-def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict:
+def run_confirmation(args, exp, res, rep, model, cache, provenance, fam, progress=None) -> dict:
     """Returns a summary dict; key "ok" is False when confirmation could not be completed (non-zero exit)."""
     from .core.evidence import (certificate, confirm, experiment_hash, lock_discovery, register)
     gen = GenConfig(temperature=args.temperature, max_tokens=args.max_tokens)
@@ -263,7 +263,8 @@ def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict
                                  namespace=ns, concurrency=args.concurrency, daily_cap=args.daily_cap,
                                  max_http_attempts=budget, provenance=provenance,
                                  stop_on_substitution=(not smoke and not is_mock
-                                                       and not args.allow_model_substitution))
+                                                       and not args.allow_model_substitution),
+                                 progress=progress)
     if crep.remaining or crep.errors or crep.stopped_reason:
         why = crep.stopped_reason or (f"{crep.errors} failed request(s)" if crep.errors else "unfinished")
         print(f"CONFIRMATION INCOMPLETE ({why}): no verdicts. Rerun the same command to resume.")
@@ -292,7 +293,9 @@ def run_confirmation(args, exp, res, rep, model, cache, provenance, fam) -> dict
             certs.append(cid)
         scale = 100 if v.unit == "pp" else 1
         ce = v.confirmation.effect if v.confirmation and v.confirmation.effect is not None else float("nan")
-        print(f"  {'CONFIRMED    ' if v.confirmed else 'not confirmed'} {v.name:40s} discovery "
+        from .core.evidence import headline
+        print(f"  {headline(v)}")
+        print(f"    {'CONFIRMED    ' if v.confirmed else 'not confirmed'} {v.name:40s} discovery "
               f"{v.discovery.effect * scale:+.1f}  confirmation {ce * scale:+.1f}  ({v.reason})  -> {cid}")
     if certs:
         print(f"Certificates: {args.evidence_dir}/certificates/<id>.html (open in a browser) and .json")
@@ -448,7 +451,8 @@ def main(argv=None) -> int:
             print("CONFIRMATION SKIPPED: discovery run is incomplete or unusable; rerun to finish it first.")
             conf_ok = False
         else:
-            summary["confirmation"] = run_confirmation(args, exp, res, rep, model, cache, provenance, fam)
+            summary["confirmation"] = run_confirmation(args, exp, res, rep, model, cache, provenance, fam,
+                                                       progress=None if is_mock else progress)
             conf_ok = summary["confirmation"].get("ok", False)
     summary = to_strict_json(summary)
     if args.format == "json":
