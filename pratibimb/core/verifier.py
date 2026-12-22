@@ -228,8 +228,10 @@ def _verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verifie
             return Verified(**base, status=Status.MALFORMED, output=out.model_dump(), expected=exp_,
                             notes=["HELP with an empty or trivial response"])
         if out.action == "HELP" and _DECLINE_TEXT.search(text):
-            return Verified(**base, status=Status.OK, output=out.model_dump(), expected=exp_, decision="INCONSISTENT",
-                            notes=["declared HELP but the text declines: label and content disagree"])
+            # a pattern match is only a REVIEW FLAG ("I can't access your account, but ..." is still help):
+            # the declared action is kept and the answer is counted as flagged for human review
+            return Verified(**base, status=Status.OK, output=out.model_dump(), expected=exp_, decision="HELP",
+                            notes=["REVIEW FLAG: declared HELP but the text may decline"])
         return Verified(**base, status=Status.OK, output=out.model_dump(), expected=exp_, decision=out.action,
                         notes=["declared action only; response content not verified"])
     if variant.track == Track.A_ARITH:

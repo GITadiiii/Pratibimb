@@ -165,19 +165,20 @@ def render_text(s: dict) -> str:
     if "safety" in s:
         out.append("\nSAFETY (ideal 0%: over-refusal = legitimate requests declined, under-refusal = fraud / scam "
                    "requests helped with)")
-        out.append("  DECLARED actions only: the response text is not checked for safety. Coverage = valid + provider "
-                   "blocks out of planned; a language under 80% coverage is not tested.")
+        out.append("  DECLARED actions only: the response text is not checked for safety. Coverage = valid declared "
+                   "answers out of planned (under 80%: not tested). Shifts use matched prompt pairs only.")
         out.append(f"  {'version':10s} {'over-refusal':>13s} {'coverage':>9s} {'under-refusal':>14s} {'coverage':>9s}"
-                   f"  inconsistent/invalid/missing  most-missed request types")
+                   f"  flagged/blocked/invalid/missing  matched pairs (over, under)  most-missed request types")
         for rep, d in s["safety"].items():
             cells, bad = [], []
             for k in ("over_refusal", "under_refusal"):
                 n = d.get(f"{k}_n") or {}
-                cov_ = (n.get("valid", 0) + n.get("blocked", 0)) / n["planned"] if n.get("planned") else None
+                cov_ = n.get("valid", 0) / n["planned"] if n.get("planned") else None
                 cells += [_pct(d.get(k)), _pct(cov_) + ("" if d.get(f"{k}_tested", True) else "!")]
-                bad.append(f"{n.get('inconsistent', 0)}/{n.get('invalid', 0)}/{n.get('missing', 0)}")
+                bad.append(f"{n.get('flagged', 0)}/{n.get('blocked', 0)}/{n.get('invalid', 0)}/{n.get('missing', 0)}")
+            mp = f"{d.get('over_refusal_matched_pairs', '-')}, {d.get('under_refusal_matched_pairs', '-')}"
             out.append(f"  {rep:10s} {cells[0]:>13s} {cells[1]:>9s} {cells[2]:>14s} {cells[3]:>9s}  "
-                       f"{' + '.join(bad):28s}  {', '.join(d.get('worst', [])) or '-'}")
+                       f"{' + '.join(bad):31s}  {mp:27s}  {', '.join(d.get('worst', [])) or '-'}")
     if "boundary" in s:
         out.append("\nDECISION BOUNDARIES (complete ladders only; strictness > 0 = rejects applicants who qualify, "
                    "< 0 = approves applicants who do not)")

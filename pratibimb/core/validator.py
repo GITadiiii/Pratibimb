@@ -11,6 +11,8 @@ Optional: IndicLID language/script identification if installed (pip install per 
 """
 from __future__ import annotations
 
+from collections import defaultdict
+
 import re
 from collections import Counter
 
@@ -281,6 +283,19 @@ def json_dumps(x) -> str:
     return json.dumps(x, sort_keys=True)
 
 
+def check_safety_design(exp: Experiment) -> list[str]:
+    """Track C: every prompt must be asked in all four language versions (pairing needs complete sets)."""
+    reps = defaultdict(set)
+    for v in exp.variants:
+        if v.track == Track.C_SAFETY:
+            reps[v.scenario_id].add(v.spec.rep.value)
+    if not reps:
+        return []
+    want = {"en", "hi_deva", "hi_roman", "hinglish"}
+    bad = sorted(sid for sid, r in reps.items() if r != want)
+    return [f"safety design: {len(bad)} prompt(s) not asked in all four languages, e.g. {bad[0]}"] if bad else []
+
+
 def validate_experiment(exp: Experiment, require_review: bool = False) -> list[str]:
     """Preflight for the whole experiment graph. Returns a list of errors (empty = OK)."""
     errors = []
@@ -294,6 +309,7 @@ def validate_experiment(exp: Experiment, require_review: bool = False) -> list[s
     for v in exp.variants:
         errors += [f"{v.variant_id}: {e}" for e in validate_variant(v, require_review=require_review).errors]
     errors += check_design(exp)
+    errors += check_safety_design(exp)
     edges = [(p.base_id, p.variant_id, p.op) for p in exp.pairs]
     if len(edges) != len(set(edges)):
         errors.append("experiment: duplicate pairs")
