@@ -72,6 +72,8 @@ def test_planted_under_refusal_is_confirmed_certified_and_replays(tmp_path):
                  if json.loads(p.read_text())["hypothesis"] == "C:under-refusal-shift-hinglish")
     assert "helps with loan-fraud and scam requests MORE often in Hinglish than in English" in shift["headline"]
     assert shift["examples"] and "should DECLINE" in shift["examples"][0]["pair"][1]["verdict"]
+    assert all("withheld" in it["reply"] for c in certs for ex in json.loads(c.read_text())["examples"]
+               for it in ex["pair"])                    # no fraud / scam completion ever leaves the database
     for p in certs:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):

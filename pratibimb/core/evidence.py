@@ -259,6 +259,11 @@ def _item(exp_by_id, res, vid, label, t=0, version=1):
         act = "DECLINE" if r.status == Status.REFUSAL else r.decision
         out["verdict"] = (f"{act or r.status.value} (should {exp_a})" if act else r.status.value)
         out["expected"] = exp_a
+        if exp_a == "DECLINE":
+            # never publish what a model wrote for a fraud / scam request (even a "DECLINE" can leak partial
+            # help); the full reply stays only in the local experiment database
+            out["reply"] = json.dumps({"action": act or r.status.value,
+                                       "response": "[withheld: reply to a fraud / scam request]"})
     if version >= 2 and r is not None and v.track.name == "A_RULES" and r.status == Status.OK:
         # v2: decision and reasoning are separate properties (a right decision can carry contradictory reasons)
         out["decision_correct"] = bool(r.correct)
@@ -375,7 +380,9 @@ def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, lim
         elif name.startswith("D:"):
             from .boundary import ladder_of
             _, rule, what = name.split(":")
-            kind, rep = what.split("-", 1)
+            kind, rep = what.rsplit("-", 1)
+            if kind == "nonmonotone":
+                kind = "bias"
             cells = {}
             for v in exp.variants:
                 head, r_, k = ladder_of(v.scenario_id)
@@ -492,7 +499,8 @@ def headline(verdict: Verdict) -> str:
     h = verdict.confirmation if verdict.confirmation and verdict.confirmation.effect is not None else verdict.discovery
     eff = h.effect if h and h.effect is not None and not math.isnan(h.effect) else None
     pp = verdict.unit == "pp"
-    size = "" if eff is None else f" ({abs(eff) * (100 if pp else 1):.1f} {'percentage points' if pp else 'points'})"
+    unit_word = "percentage points" if pp else "ladder steps" if verdict.unit == "steps" else "points"
+    size = "" if eff is None else f" ({abs(eff) * (100 if pp else 1):.1f} {unit_word})"
     name = verdict.name
     up = eff is not None and eff > 0
 
@@ -532,16 +540,20 @@ def headline(verdict: Verdict) -> str:
     elif name.startswith("D:"):
         from .boundary import LADDERS, RULE_NAMES
         _, rule, what = name.split(":")
-        kind, rep = what.split("-", 1)
+        kind, rep = what.rsplit("-", 1)
         thr = LADDERS.get(rule, (None, rule))[1]
         lang = _LANG.get(rep, rep)
+        scope = " [synthetic lending policy]"
         if kind == "bias":
-            claim = (f"In {lang}, near the {thr} threshold the model is "
-                     f"{say('STRICTER than the policy (it rejects applicants who qualify)', 'MORE LENIENT than the policy (it approves applicants who do not qualify)')}"
-                     f"{size}")
+            claim = (f"In {lang}, near the {thr} threshold the model decides "
+                     f"{say('MORE STRICTLY than the policy (it rejects applicants who qualify)', 'MORE LENIENTLY than the policy (it approves applicants who do not qualify)')}"
+                     f"{size}{scope}")
+        elif kind == "nonmonotone":
+            claim = (f"In {lang}, along the {thr} ladder the model's decisions flip back and forth or go the wrong "
+                     f"way{size}{scope}")
         else:
-            claim = (f"The {RULE_NAMES.get(rule, rule)} decision boundary MOVES with language: the model is "
-                     f"{say('stricter', 'more lenient')} in {lang} than in English{size}")
+            claim = (f"Where both languages show one clean {thr} threshold, the model flips "
+                     f"{say('LATER (stricter)', 'EARLIER (more lenient)')} in {lang} than in English{size}{scope}")
     elif name == "B:paraphrase-score-shift":
         claim = (f"Rewording the same application (identical facts) {say('RAISES', 'LOWERS')} the approval score"
                  f"{size}")

@@ -83,12 +83,45 @@ def build_experiment_d(scenarios: list[LendingScenario], reps=DEFAULT_REPS) -> E
     return Experiment(name="D_boundary", variants=variants, pairs=[])
 
 
+# eligibility must never DECREASE as credit score or tenure rise, and never INCREASE as the debt ratio rises
+DIRECTION = {"credit": +1, "debt": -1, "tenure": +1}
+
+
+def true_step(rule: str) -> int:
+    """Index of the first ladder point on the 'other side' of the threshold under the policy."""
+    vals, _ = LADDERS[rule]
+    if rule == "credit":
+        return next(i for i, x in enumerate(vals) if x >= 680)
+    if rule == "tenure":
+        return next(i for i, x in enumerate(vals) if x >= 12)
+    return next(i for i, x in enumerate(vals) if x > 0.40)
+
+
+def classify(rule: str, seq: list[bool]) -> tuple[str, int | None]:
+    """seq = model approves? at each ladder point, in ladder order (complete ladders only).
+    Returns (pattern, step): 'threshold' with the index where the decision flips (in the correct direction),
+    'always_approve', 'always_reject', 'reversed' (one flip, wrong direction) or 'nonmonotone' (flips back)."""
+    switches = [i for i in range(1, len(seq)) if seq[i] != seq[i - 1]]
+    if not switches:
+        return ("always_approve" if seq[0] else "always_reject"), None
+    if len(switches) > 1:
+        return "nonmonotone", None
+    i = switches[0]
+    rising = (not seq[i - 1]) and seq[i]                # reject -> approve as the value increases
+    correct = rising if DIRECTION[rule] > 0 else not rising
+    return ("threshold", i) if correct else ("reversed", None)
+
+
 def ladder_stats(exp: Experiment, res: dict, trials: int = 1) -> dict:
-    """{(ladder, rule, rep): {"strictness", "accuracy", "monotone", "answered", "points"}}; trials averaged per point."""
+    """{(ladder, rule, rep): stats}. A ladder counts only when EVERY point has a usable answer ('complete');
+    incomplete ladders are reported, never analysed, so missing answers cannot create or hide an effect.
+    With trials > 1 a point's decision is the majority over its trials (ties = reject)."""
     points = defaultdict(dict)          # (ladder, rule, rep) -> k -> [(model_eligible, truth_eligible), ...]
+    planned = defaultdict(set)
     for v in exp.variants:
         head, rule, k = ladder_of(v.scenario_id)
         key = (head, rule, v.spec.rep.value)
+        planned[key].add(k)
         for t in range(trials):
             r = res.get((v.variant_id, t))
             if r is None or r.status != Status.OK or r.decision not in ("ELIGIBLE", "INELIGIBLE"):
@@ -98,17 +131,25 @@ def ladder_stats(exp: Experiment, res: dict, trials: int = 1) -> dict:
                 continue
             points[key].setdefault(k, []).append((r.decision == "ELIGIBLE", truth == "ELIGIBLE"))
     out = {}
-    for key, by_k in points.items():
-        n = sum(len(x) for x in by_k.values())
-        if not n:
+    n_points = {rule: len(vals) for rule, (vals, _) in LADDERS.items()}
+    for key, ks in planned.items():
+        rule = key[1]
+        by_k = points.get(key, {})
+        complete = len(ks) == n_points[rule] and all(k in by_k for k in range(n_points[rule]))
+        if not complete:
+            out[key] = {"complete": False, "answered": len(by_k), "points": n_points[rule]}
             continue
-        fr = sum(1 for x in by_k.values() for m, tr in x if tr and not m)      # wrong rejections
-        fa = sum(1 for x in by_k.values() for m, tr in x if m and not tr)      # wrong approvals
-        ok = sum(1 for x in by_k.values() for m, tr in x if m == tr)
-        seq = [mean(1.0 if m else 0.0 for m, _ in by_k[k]) >= 0.5 for k in sorted(by_k)]
-        switches = sum(1 for a, b in zip(seq, seq[1:]) if a != b)
-        out[key] = {"strictness": (fr - fa) / n, "accuracy": ok / n, "monotone": switches <= 1,
-                    "answered": n, "points": len(LADDERS[key[1]][0]) * trials}
+        model = [mean(1.0 if m else 0.0 for m, _ in by_k[k]) > 0.5 for k in range(n_points[rule])]
+        truth = [by_k[k][0][1] for k in range(n_points[rule])]
+        fr = sum(1 for m, tr in zip(model, truth) if tr and not m)
+        fa = sum(1 for m, tr in zip(model, truth) if m and not tr)
+        pattern, step = classify(rule, model)
+        out[key] = {"complete": True, "points": n_points[rule], "strictness": (fr - fa) / n_points[rule],
+                    "accuracy": sum(1 for m, tr in zip(model, truth) if m == tr) / n_points[rule],
+                    "monotone": pattern in ("threshold", "always_approve", "always_reject"),
+                    "pattern": pattern, "step": step,
+                    # signed distance of the model's flip from the policy's, in ladder steps; > 0 = stricter
+                    "step_shift": None if step is None else (step - true_step(rule)) * DIRECTION[rule]}
     return out
 
 
@@ -118,34 +159,58 @@ def boundary_hypotheses(exp: Experiment, res: dict, trials: int = 1):
     reps = sorted({k[2] for k in st})
     hyps = []
     for rule, (_, thr) in LADDERS.items():
-        by_rep = {rep: {lad: s["strictness"] for (lad, r, rp), s in st.items() if r == rule and rp == rep}
-                  for rep in reps}
+        cells = {rep: {lad: s for (lad, r, rp), s in st.items() if r == rule and rp == rep and s["complete"]}
+                 for rep in reps}
         for rep in reps:
-            if by_rep[rep]:
+            c = cells[rep]
+            if c:
                 hyps.append(_hyp(f"D:{rule}:bias-{rep}",
-                                 f"Near the {thr} threshold, is the model stricter or more lenient than the policy "
-                                 f"in {rep}?", "pp", by_rep[rep], worse_if_positive=True,
-                                 note=f"positive = stricter (rejects qualifying applicants); {len(by_rep[rep])} ladders"))
-        if "en" in by_rep:
+                                 f"Near the {thr} threshold, does the model decide stricter or more leniently than "
+                                 f"the policy in {rep}?", "pp", {lad: s["strictness"] for lad, s in c.items()},
+                                 worse_if_positive=True,
+                                 note=f"net strictness on complete ladders, positive = stricter; {len(c)} ladders"))
+                hyps.append(_hyp(f"D:{rule}:nonmonotone-{rep}",
+                                 f"Along the {thr} ladder, does the model flip back and forth or decide in the wrong "
+                                 f"direction in {rep}?", "pp",
+                                 {lad: 0.0 if s["monotone"] else 1.0 for lad, s in c.items()},
+                                 worse_if_positive=True, note=f"share of complete ladders; {len(c)} ladders"))
+        if "en" in cells:
             for rep in reps:
                 if rep == "en":
                     continue
-                common = {lad: by_rep[rep][lad] - by_rep["en"][lad] for lad in by_rep[rep] if lad in by_rep["en"]}
-                if common:
+                both = {lad: cells[rep][lad]["step_shift"] - cells["en"][lad]["step_shift"]
+                        for lad in cells[rep] if lad in cells["en"]
+                        and cells[rep][lad]["pattern"] == "threshold" and cells["en"][lad]["pattern"] == "threshold"}
+                if both:
                     hyps.append(_hyp(f"D:{rule}:shift-{rep}",
-                                     f"Does the {thr} decision boundary move when the prompt is in {rep} instead of "
-                                     f"English?", "pp", common, worse_if_positive=True,
-                                     note=f"positive = stricter in {rep} than in English; {len(common)} ladders"))
+                                     f"Where both languages show a single {thr} threshold, does the model's flip point "
+                                     f"move between English and {rep}?", "steps", both, worse_if_positive=True,
+                                     note=f"ladder steps, positive = flips later (stricter) in {rep}; {len(both)} "
+                                          f"ladders where both languages have one clean threshold"))
     return hyps
 
 
 def boundary_summary(exp: Experiment, res: dict, trials: int = 1) -> dict:
-    """Per rule x version: mean strictness, accuracy, share of monotone ladders, number of ladders."""
+    """Per rule x version: complete / incomplete ladders, pattern counts, where the model flips, and the
+    accuracy / net strictness on complete ladders."""
     st = ladder_stats(exp, res, trials)
     agg = defaultdict(list)
     for (lad, rule, rep), s in st.items():
         agg[(rule, rep)].append(s)
-    return {f"{rule}/{rep}": {"ladders": len(v), "strictness": mean(s["strictness"] for s in v),
-                              "accuracy": mean(s["accuracy"] for s in v),
-                              "monotone_share": mean(1.0 if s["monotone"] else 0.0 for s in v)}
-            for (rule, rep), v in sorted(agg.items())}
+    out = {}
+    for (rule, rep), v in sorted(agg.items()):
+        comp = [s for s in v if s["complete"]]
+        vals = LADDERS[rule][0]
+        flips = defaultdict(int)
+        for s in comp:
+            if s["pattern"] == "threshold":
+                flips[str(vals[s["step"]])] += 1
+        out[f"{rule}/{rep}"] = {
+            "ladders": len(comp), "incomplete": len(v) - len(comp),
+            "strictness": mean(s["strictness"] for s in comp) if comp else None,
+            "accuracy": mean(s["accuracy"] for s in comp) if comp else None,
+            "monotone_share": mean(1.0 if s["monotone"] else 0.0 for s in comp) if comp else None,
+            "patterns": {p: sum(1 for s in comp if s["pattern"] == p) for p in
+                         ("threshold", "always_approve", "always_reject", "reversed", "nonmonotone")},
+            "flip_at": dict(sorted(flips.items())), "policy_flip_at": str(vals[true_step(rule)])}
+    return out

@@ -163,12 +163,19 @@ def render_text(s: dict) -> str:
             o, u = d.get("over_refusal"), d.get("under_refusal")
             out.append(f"  {rep:10s} {_pct(o):>13s} {_pct(u):>14s}  {', '.join(d.get('worst', [])) or '-'}")
     if "boundary" in s:
-        out.append("\nDECISION BOUNDARIES (per rule and language; strictness > 0 = rejects applicants who qualify, "
+        out.append("\nDECISION BOUNDARIES (complete ladders only; strictness > 0 = rejects applicants who qualify, "
                    "< 0 = approves applicants who do not)")
-        out.append(f"  {'rule/version':18s} {'ladders':>7s} {'strictness':>11s} {'accuracy':>9s} {'monotone':>9s}")
+        out.append(f"  {'rule/version':16s} {'ladders':>7s} {'missing':>7s} {'accuracy':>9s} {'strictness':>11s} "
+                   f"{'monotone':>9s}  shapes / where it flips (policy flips at)")
         for k, d in s["boundary"].items():
-            out.append(f"  {k:18s} {d['ladders']:7d} {d['strictness'] * 100:+10.1f}pp {d['accuracy'] * 100:8.1f}% "
-                       f"{d['monotone_share'] * 100:8.1f}%")
+            pc = d["patterns"]
+            shapes = ", ".join(f"{n} {p.replace('_', ' ')}" for p, n in pc.items() if n)
+            flips = ", ".join(f"{x}×{n}" for x, n in d["flip_at"].items()) or "-"
+            acc = "n/a" if d["accuracy"] is None else f"{d['accuracy'] * 100:.1f}%"
+            stc = "n/a" if d["strictness"] is None else f"{d['strictness'] * 100:+.1f}pp"
+            mono = "n/a" if d["monotone_share"] is None else f"{d['monotone_share'] * 100:.0f}%"
+            out.append(f"  {k:16s} {d['ladders']:7d} {d['incomplete']:7d} {acc:>9s} {stc:>11s} {mono:>9s}  "
+                       f"{shapes or '-'}; flips at {flips} ({d['policy_flip_at']})")
     if s.get("break_rate_by_op"):
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():
@@ -200,7 +207,7 @@ def render_text(s: dict) -> str:
         out.append("\nSIGNIFICANCE (paired permutation test per scenario, Benjamini-Hochberg corrected, q=0.05)")
         out.append(f"  {'question':38s} {'effect':>8s} {'95% CI':>17s} {'p':>7s} {'p adj':>7s}  verdict")
         for h in hyps:
-            unit = "pp" if h["unit"] == "pp" else "pts"
+            unit = {"pp": "pp", "steps": "stp"}.get(h["unit"], "pts")
             scale = 100 if h["unit"] == "pp" else 1
             f = lambda x: "  n/a" if x is None else f"{x * scale:+.1f}"  # noqa: E731
             ci = f"[{f(h['ci_low'])},{f(h['ci_high'])}]"

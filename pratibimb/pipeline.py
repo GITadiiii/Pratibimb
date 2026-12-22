@@ -55,9 +55,19 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
         return build_experiment_s(sc)
     if kind == "d":                      # decision boundaries: n base applicants x 3 rule ladders x 6 points
         from .core.boundary import build_experiment_d, generate_ladders
-        lad = generate_ladders(n, seed)
-        if exclude:
-            lad = [s_ for s_ in lad if content_key(s_) not in exclude]
+        from .core.boundary import ladder_of
+        lad = generate_ladders(n if not exclude else n * 3 + 10, seed)
+        if exclude:                      # drop WHOLE applicants that touch the excluded set, keep the first n clean
+            bad = {ladder_of(s_.scenario_id)[0] for s_ in lad if content_key(s_) in exclude}
+            heads = []
+            for s_ in lad:
+                h = ladder_of(s_.scenario_id)[0]
+                if h not in bad and h not in heads:
+                    heads.append(h)
+            keep = set(heads[:n])
+            if len(keep) < n:
+                raise ValueError("cannot find enough fresh applicants for the confirmation design")
+            lad = [s_ for s_ in lad if ladder_of(s_.scenario_id)[0] in keep]
         return build_experiment_d(lad)
     if kind == "r":                      # loan-rule language test only (no arithmetic): all n scenarios are rules
         lend = _take(generate_lending(n * 4 + 10, Track.A_RULES, seed=seed), n, exclude)

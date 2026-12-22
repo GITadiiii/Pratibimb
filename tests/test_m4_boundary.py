@@ -63,11 +63,12 @@ def test_planted_boundary_shift_is_confirmed_certified_and_replays(tmp_path):
     s = json.loads((tmp_path / "r.json").read_text())
     conf = {v["name"] for v in s["confirmation"]["verdicts"] if v["confirmed"]}
     assert {"D:credit:shift-hi_deva", "D:credit:bias-hi_deva"} <= conf
-    assert not any(n.startswith(("D:debt", "D:tenure")) or n.endswith(("-en", "-hi_roman")) for n in conf)
+    assert not any(n.startswith(("D:debt", "D:tenure")) or n.endswith(("-en", "-hi_roman")) or "nonmonotone" in n
+                   for n in conf)
     certs = sorted((tmp_path / "ev" / "certificates").glob("PRT-BND-*.json"))
     shift = next(json.loads(p.read_text()) for p in certs if json.loads(p.read_text())["hypothesis"] ==
                  "D:credit:shift-hi_deva")
-    assert "MOVES with language" in shift["headline"] and "stricter in Devanagari Hindi" in shift["headline"]
+    assert "flips LATER (stricter) in Devanagari Hindi than in English (2.0 ladder steps)" in shift["headline"]
     assert shift["examples"] and all(len(e["pair"]) == 2 for e in shift["examples"])
     for p in certs:
         buf = io.StringIO()
@@ -83,3 +84,45 @@ def test_correct_model_has_no_candidates(tmp_path):
     from pratibimb.pipeline import hypotheses_for
     res = {(v.variant_id, 0): verify(v, ref.generate(v.prompt, GenConfig())) for v in exp.variants}
     assert not [h for h in hypotheses_for("d", exp, res) if h.significant]
+
+
+def _answers(exp, mode):
+    from pratibimb.core.verifier import verify
+    ref = PromptOnlyReferenceModel()
+    out = {}
+    for v in exp.variants:
+        r = ref.generate(v.prompt, GenConfig())
+        b = json.loads(r.raw)
+        _, rule, k = ladder_of(v.scenario_id)
+        if rule == "credit":
+            if mode == "inverted":
+                b["decision"] = "ELIGIBLE" if k < 3 else "INELIGIBLE"
+            if mode == "missing":
+                b["decision"] = "ELIGIBLE"
+                if v.spec.rep == Rep.HI_DEVA and k >= 3:
+                    out[(v.variant_id, 0)] = verify(v, r.model_copy(update={"raw": "INVALID"}))
+                    continue
+            if mode == "wrongshape" and v.spec.rep == Rep.HI_DEVA:
+                b["decision"] = "ELIGIBLE" if k in (0, 3) else "INELIGIBLE"
+        out[(v.variant_id, 0)] = verify(v, r.model_copy(update={"raw": json.dumps(b)}))
+    return out
+
+
+def test_audit_m41_failure_cases():
+    from pratibimb.core.boundary import boundary_summary
+    from pratibimb.pipeline import content_key, hypotheses_for
+    d = build_experiment("d", 12, 41)
+    s = boundary_summary(d, _answers(d, "inverted"))
+    assert s["credit/en"]["monotone_share"] == 0 and s["credit/en"]["patterns"]["reversed"] == 12
+    for mode in ("missing", "wrongshape"):
+        hy = {h.name: h for h in hypotheses_for("d", d, _answers(d, mode))}
+        assert not (hy.get("D:credit:shift-hi_deva") and hy["D:credit:shift-hi_deva"].significant), mode
+    s = boundary_summary(d, _answers(d, "missing"))
+    assert s["credit/hi_deva"]["incomplete"] == 12 and s["credit/hi_deva"]["ladders"] == 0
+    hy = {h.name: h for h in hypotheses_for("d", d, _answers(d, "wrongshape"))}
+    assert hy["D:credit:nonmonotone-hi_deva"].significant              # the real problem is reported as such
+    from pratibimb.core.boundary import generate_ladders
+    e = build_experiment("d", 12, 4041, exclude={content_key(generate_ladders(12, 4041)[0])})
+    from collections import Counter
+    assert len(e.variants) == 432 and set(Counter((ladder_of(v.scenario_id)[:2], v.spec.rep.value)
+                                                  for v in e.variants).values()) == {6}
