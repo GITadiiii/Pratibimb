@@ -120,6 +120,16 @@ same headline for older certificates without changing them. The confirmation sta
 Scope: this model, this configuration, synthetic lending-rule scenarios. Decision-reason self-contradiction
 (English 22.8% vs Devanagari 4.3%) was not confirmed and is reported as exploratory.
 
+## M4 part 1: decision-boundary finder (`--experiment d`)
+
+For each base applicant: three ladders, one per policy rule (credit score 680, debt ratio 40%, employment 12
+months). Along a ladder only that rule moves across its threshold (6 points); the other rules pass comfortably,
+so the correct decision flips exactly at the threshold. Asked in English and Devanagari Hindi with the reviewed
+loan templates. Per ladder: strictness = (wrong rejections - wrong approvals) / answered points; also accuracy and
+whether decisions flip only once (monotone). Hypotheses: `D:<rule>:bias-<language>` (stricter / more lenient
+than the policy) and `D:<rule>:shift-<language>` (does the boundary move from English to Hindi?), confirmed and
+certified like everything else (certificates `PRT-BND-*`).
+
 Safety rails: smoke mode never registers or certifies anything (confirmation is only a rehearsal inside the same
 `--smoke-limit` budget); a run that stops, errors or gets a substituted model, including from cached answers,
 exits non-zero and produces no verdict; the dry run shows the total call budget including confirmation.

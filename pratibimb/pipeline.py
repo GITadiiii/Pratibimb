@@ -43,6 +43,12 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
         lend = _take(generate_lending((n - half) * 4 + 10, Track.A_RULES, seed=seed), n - half, exclude)
         arith = _take(generate_arith(half * 4 + 10, seed=seed + 1000), half, exclude) if half else []
         return build_experiment_a(lend + arith, include_extra_ops=extra_ops)
+    if kind == "d":                      # decision boundaries: n base applicants x 3 rule ladders x 6 points
+        from .core.boundary import build_experiment_d, generate_ladders
+        lad = generate_ladders(n, seed)
+        if exclude:
+            lad = [s_ for s_ in lad if content_key(s_) not in exclude]
+        return build_experiment_d(lad)
     if kind == "r":                      # loan-rule language test only (no arithmetic): all n scenarios are rules
         lend = _take(generate_lending(n * 4 + 10, Track.A_RULES, seed=seed), n, exclude)
         return build_experiment_a(lend, include_extra_ops=extra_ops)
@@ -53,6 +59,12 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
 
 def hypotheses_for(kind: str, exp: Experiment, res: dict, trials: int = 1):
     from .core.stats import hypothesis_family
+    if kind == "d":
+        from .core.boundary import boundary_hypotheses
+        from .core.stats import benjamini_hochberg
+        hyps = boundary_hypotheses(exp, res, trials)
+        benjamini_hochberg(hyps)
+        return hyps
     if kind in ("a", "r"):
         return hypothesis_family(exp_a=exp, res_a=res, trials=trials)
     return hypothesis_family(exp_b=exp, res_b=res, trials=trials)

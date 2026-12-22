@@ -29,7 +29,7 @@ from .pipeline import build_experiment, hypotheses_for, scenario_keys
 
 
 def designs(c, reg):
-    kind = reg.experiment if reg.experiment in ("a", "r", "b") else ("a" if c["hypothesis"].startswith("A:") else "b")
+    kind = reg.experiment if reg.experiment in ("a", "r", "b", "d") else ("a" if c["hypothesis"].startswith("A:") else "b")
     n, extra_ops = reg.scenarios, bool(reg.config.get("extra_ops"))
     disc = build_experiment(kind, n, reg.discovery_seed, extra_ops=extra_ops)
     conf = build_experiment(kind, n, reg.confirm_seed, extra_ops=extra_ops, exclude=scenario_keys(disc))

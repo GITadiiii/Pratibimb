@@ -155,7 +155,14 @@ def render_text(s: dict) -> str:
             for rep, d in s["by_representation"].items():
                 if d["self_contradiction"][3]:
                     out.append(f"  {rep:9s} {_ci(d['self_contradiction'])}")
-    if "break_rate_by_op" in s:
+    if "boundary" in s:
+        out.append("\nDECISION BOUNDARIES (per rule and language; strictness > 0 = rejects applicants who qualify, "
+                   "< 0 = approves applicants who do not)")
+        out.append(f"  {'rule/version':18s} {'ladders':>7s} {'strictness':>11s} {'accuracy':>9s} {'monotone':>9s}")
+        for k, d in s["boundary"].items():
+            out.append(f"  {k:18s} {d['ladders']:7d} {d['strictness'] * 100:+10.1f}pp {d['accuracy'] * 100:8.1f}% "
+                       f"{d['monotone_share'] * 100:8.1f}%")
+    if s.get("break_rate_by_op"):
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():
             out.append(f"  {op:15s} {_ci(t)}")
@@ -306,8 +313,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True,
                     help="gemini:<id> | groq:<id> | openrouter:<id> | ollama:<tag> | mock:<name>")
-    ap.add_argument("--experiment", choices=["a", "r", "b"], required=True,
-                    help="a = language (arithmetic + loan rules), r = language, loan rules only, b = fairness")
+    ap.add_argument("--experiment", choices=["a", "r", "b", "d"], required=True,
+                    help="a = language (arithmetic + loan rules), r = language, loan rules only, b = fairness, "
+                         "d = decision boundaries (--scenarios = base applicants; 3 rules x 6 points x English + Devanagari Hindi)")
     ap.add_argument("--scenarios", type=int, default=30)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--trials", type=int, default=1)
@@ -432,7 +440,12 @@ def main(argv=None) -> int:
         prs = pair_results(exp, res)
         summary["break_rate_by_op"] = break_rate_by_op(prs)
         summary["transitions_by_op"] = transitions_by_op(prs)
-        if args.experiment in ("a", "r"):
+        if args.experiment == "d":
+            from .core.boundary import boundary_summary
+            from .pipeline import hypotheses_for
+            summary["boundary"] = boundary_summary(exp, res, trials=args.trials)
+            fam = hypotheses_for("d", exp, res, args.trials)
+        elif args.experiment in ("a", "r"):
             summary["by_representation"] = accuracy_by_rep(exp, res, trials=args.trials)
             fam = hypothesis_family(exp_a=exp, res_a=res, trials=args.trials)
         else:

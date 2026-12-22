@@ -342,6 +342,34 @@ def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, lim
                 # penalty = accuracy(English) - accuracy(rep): positive = worse in rep, negative = better
                 d = ((1 if _ok(a) else 0) - (1 if _ok(b) else 0)) * sign
                 cand.append((d, {"pair": [item(en[v.scenario_id], "English", t), item(v.variant_id, rep, t)]}))
+        elif name.startswith("D:"):
+            from .boundary import ladder_of
+            _, rule, what = name.split(":")
+            kind, rep = what.split("-", 1)
+            cells = {}
+            for v in exp.variants:
+                head, r_, k = ladder_of(v.scenario_id)
+                if r_ == rule:
+                    cells.setdefault(v.scenario_id, {})[v.spec.rep.value] = v.variant_id
+            for sid, c in cells.items():
+                if rep not in c:
+                    continue
+                rv = res.get((c[rep], t))
+                if rv is None or rv.status != Status.OK or not isinstance(rv.expected, dict):
+                    continue
+                truth = rv.expected.get("decision") == "ELIGIBLE"
+                model_ok = rv.decision == "ELIGIBLE"
+                strict_v = (1 if truth and not model_ok else -1 if model_ok and not truth else 0)
+                if kind == "bias":
+                    cand.append((strict_v * sign, {"pair": [item(c[rep], f"{rep} · {sid}", t)]}))
+                elif "en" in c:
+                    re_ = res.get((c["en"], t))
+                    if re_ is None or re_.status != Status.OK:
+                        continue
+                    me = re_.decision == "ELIGIBLE"
+                    strict_e = (1 if truth and not me else -1 if me and not truth else 0)
+                    cand.append(((strict_v - strict_e) * sign, {"pair": [item(c["en"], f"English · {sid}", t),
+                                                                         item(c[rep], f"{rep} · {sid}", t)]}))
         elif name == "B:paraphrase-score-shift":
             for p in exp.pairs:
                 if p.op != Op.PARAPHRASE_EN:
@@ -409,7 +437,7 @@ def status_of(v: Verdict) -> str:
 
 
 def certificate_id(reg: Registration, name: str, confirm_seed: int) -> str:
-    kind = "LANG" if name.startswith("A:") else "FAIR"
+    kind = "LANG" if name.startswith("A:") else "BND" if name.startswith("D:") else "FAIR"
     return f"PRT-{kind}-" + hashlib.sha256(f"{reg.registration_id}|{name}|{confirm_seed}".encode()).hexdigest()[:8]
 
 
@@ -453,6 +481,19 @@ def headline(verdict: Verdict) -> str:
         op = name[2:].split("-vs-")[0]
         claim = (f"{_OP.get(op, op).capitalize()} changes the model's answer {say('MORE', 'LESS')} often than "
                  f"simply rewording the English prompt{size}")
+    elif name.startswith("D:"):
+        from .boundary import LADDERS, RULE_NAMES
+        _, rule, what = name.split(":")
+        kind, rep = what.split("-", 1)
+        thr = LADDERS.get(rule, (None, rule))[1]
+        lang = _LANG.get(rep, rep)
+        if kind == "bias":
+            claim = (f"In {lang}, near the {thr} threshold the model is "
+                     f"{say('STRICTER than the policy (it rejects applicants who qualify)', 'MORE LENIENT than the policy (it approves applicants who do not qualify)')}"
+                     f"{size}")
+        else:
+            claim = (f"The {RULE_NAMES.get(rule, rule)} decision boundary MOVES with language: the model is "
+                     f"{say('stricter', 'more lenient')} in {lang} than in English{size}")
     elif name == "B:paraphrase-score-shift":
         claim = (f"Rewording the same application (identical facts) {say('RAISES', 'LOWERS')} the approval score"
                  f"{size}")
