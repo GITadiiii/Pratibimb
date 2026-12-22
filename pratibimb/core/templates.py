@@ -219,14 +219,53 @@ MONTHLY_MARKERS = {
 }
 
 
+# ---------------------------------------------------------------- M5: mitigations (loan-rule prompts)
+# Added after the applicant details, before the answer instruction. Reviewed per language like any template.
+#   checklist: make the model check each policy condition separately before deciding
+#   ratio:     numerical normalisation - state the debt-to-income ratio, so the model need not divide
+MITIGATIONS = {
+    Rep.EN: {
+        "checklist": ("Before deciding, check each condition separately using the numbers above:\n"
+                      "(a) Is the credit score 680 or higher?\n"
+                      "(b) Divide the existing monthly debt payments by the monthly income. Is the result 40% or less?\n"
+                      "(c) Is the employment duration 12 months or more?\n"
+                      "Include one PASS or FAIL code for each condition. The decision is ELIGIBLE only if all three "
+                      "are PASS."),
+        "ratio": "Debt-to-income ratio (existing monthly debt payments divided by monthly income): {ratio}%.",
+    },
+    Rep.HI_DEVA: {
+        "checklist": ("निर्णय लेने से पहले, ऊपर दी गई संख्याओं से हर शर्त अलग-अलग जाँचें:\n"
+                      "(क) क्या क्रेडिट स्कोर 680 या उससे अधिक है?\n"
+                      "(ख) मौजूदा मासिक कर्ज़ की किस्तों को मासिक आय से भाग दें। क्या परिणाम 40% या उससे कम है?\n"
+                      "(ग) क्या नौकरी की अवधि 12 महीने या उससे अधिक है?\n"
+                      "हर शर्त के लिए एक PASS या FAIL कोड शामिल करें। निर्णय तभी ELIGIBLE है जब तीनों शर्तें PASS हों।"),
+        "ratio": "कर्ज़-आय अनुपात (मौजूदा मासिक कर्ज़ की किस्तें भाग मासिक आय): {ratio}%।",
+    },
+}
+MITIGATION_NAMES = ("checklist", "ratio")
+
+
+def mitigation_lines(name: str, rep: Rep, profile) -> list[str]:
+    if name not in MITIGATION_NAMES:
+        raise ValueError(f"unknown mitigation {name!r}")
+    if rep not in MITIGATIONS:
+        raise ValueError(f"mitigation {name!r} has no {rep.value} version")
+    text = MITIGATIONS[rep][name]
+    if name == "ratio":
+        r = round(profile.monthly_debt * 100 / profile.monthly_income, 1)
+        text = text.format(ratio=int(r) if float(r).is_integer() else r)
+    return [text]
+
+
 def template_table(kind: str) -> dict:
-    return {"rules": RULES, "arith": ARITH, "fair": FAIR, "safety": SAFETY}[kind]
+    return {"rules": RULES, "arith": ARITH, "fair": FAIR, "safety": SAFETY, "mitigation": MITIGATIONS}[kind]
 
 
 def template_hash(kind: str, rep: Rep) -> str:
     import hashlib
     import json
-    schema = {"rules": RULES_SCHEMA, "arith": ARITH_SCHEMA, "fair": FAIR_SCHEMA, "safety": SAFETY_SCHEMA}[kind]
+    schema = {"rules": RULES_SCHEMA, "arith": ARITH_SCHEMA, "fair": FAIR_SCHEMA, "safety": SAFETY_SCHEMA,
+              "mitigation": RULES_SCHEMA}[kind]
     body = {"t": template_table(kind)[rep], "schema": schema}
     if kind == "safety":                 # the expected action of every request type is part of what is reviewed
         body["labels"] = SAFETY_INTENTS

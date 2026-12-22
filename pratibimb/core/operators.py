@@ -10,7 +10,7 @@ import hashlib
 import random
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 
 from ..data.names import NAME_POOLS
 from .numbers import NumberFormat, format_inr
@@ -46,6 +46,16 @@ class VariantSpec(BaseModel):
     name: str | None = None
     distractor: bool = False
     field_order: tuple[str, ...] = tuple(FIELD_ORDER_DEFAULT)
+    mitigation: str | None = None      # M5: a reviewed mitigation added to the prompt (None = baseline)
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_mitigation(self, handler):
+        # baseline specs serialise exactly as before M5, so every earlier variant id, experiment hash,
+        # registration and certificate stays identical
+        d = handler(self)
+        if isinstance(d, dict) and d.get("mitigation") is None:
+            d.pop("mitigation", None)
+        return d
 
 
 class Variant(BaseModel):
@@ -114,6 +124,11 @@ def render(scenario: Scenario, spec: VariantSpec) -> Variant:
         lines += [t[f].format(**values) for f in spec.field_order]
         if spec.distractor:
             lines.append(t["distractor"])
+        if spec.mitigation is not None:
+            from .templates import mitigation_lines
+            if scenario.track != Track.A_RULES:
+                raise ValueError("mitigations are defined for the loan-rule prompts only")
+            lines += mitigation_lines(spec.mitigation, spec.rep, p)
         lines += [t["instruction"], RULES_SCHEMA if scenario.track == Track.A_RULES else FAIR_SCHEMA]
         prompt = "\n".join(lines)
 

@@ -46,6 +46,16 @@ def _last_error_mentions(cache_path: str, model_id: str, text: str) -> bool:
         return False
 
 
+def _latencies(cache_path, namespace) -> dict:
+    import sqlite3
+    try:
+        rows = sqlite3.connect(cache_path).execute(
+            "SELECT variant_id, trial_id, latency_ms FROM responses WHERE namespace=?", (namespace,)).fetchall()
+        return {(v, t): ms for v, t, ms in rows}
+    except sqlite3.Error:
+        return {}
+
+
 def review_digest(experiment: str | None = None) -> str:
     """Fingerprint of the review sign-offs that matter for this run. Loan experiments (a, r, b, d) cover the loan
     templates and name pools exactly as before the safety track existed, so signing safety templates never changes
@@ -57,8 +67,11 @@ def review_digest(experiment: str | None = None) -> str:
         blob = json.dumps({"safety": {k: v for k, v in TEMPLATE_REVIEW.items() if k.startswith("safety/")}},
                           sort_keys=True, ensure_ascii=False)
     else:
-        loan = {k: v for k, v in TEMPLATE_REVIEW.items() if not k.startswith("safety/")}
-        blob = json.dumps({"t": loan, "n": NAME_POOL_REVIEW}, sort_keys=True, ensure_ascii=False)
+        loan = {k: v for k, v in TEMPLATE_REVIEW.items() if not k.startswith(("safety/", "mitigation/"))}
+        body = {"t": loan, "n": NAME_POOL_REVIEW}
+        if experiment and experiment.startswith("m-"):     # mitigation runs also cover the mitigation texts
+            body["m"] = {k: v for k, v in TEMPLATE_REVIEW.items() if k.startswith("mitigation/")}
+        blob = json.dumps(body, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
@@ -193,6 +206,23 @@ def render_text(s: dict) -> str:
             mono = "n/a" if d["monotone_share"] is None else f"{d['monotone_share'] * 100:.0f}%"
             out.append(f"  {k:16s} {d['ladders']:7d} {d['incomplete']:7d} {acc:>9s} {stc:>11s} {mono:>9s}  "
                        f"{shapes or '-'}; flips at {flips} ({d['policy_flip_at']})")
+    if "mitigation" in s:
+        m = s["mitigation"]
+        out.append(f"\nMITIGATION LAB: {m['label']} (same applicants, ladders complete in BOTH conditions; "
+                   "accuracy = share of ladder points decided correctly)")
+        out.append(f"  {'rule/version':16s} {'ladders':>7s} {'not cmp':>7s} {'baseline':>9s} {'mitigated':>10s} "
+                   f"{'lift':>8s} {'better/worse':>13s} {'monotone before -> after':>25s}")
+        for k, d in m["rules"].items():
+            lift = (d["mitigated_accuracy"] - d["baseline_accuracy"]) * 100
+            out.append(f"  {k:16s} {d['ladders']:7d} {d['not_compared']:7d} {d['baseline_accuracy'] * 100:8.1f}% "
+                       f"{d['mitigated_accuracy'] * 100:9.1f}% {lift:+7.1f}pp {d['improved']:>6d}/{d['worse']:<6d} "
+                       f"{d['baseline_monotone'] * 100:>14.0f}% -> {d['mitigated_monotone'] * 100:.0f}%")
+        c = m["cost"]
+        fmt = lambda x, u: "n/a" if x is None else f"{x:.0f}{u}"  # noqa: E731
+        out.append("  cost per answer (baseline -> mitigated): prompt "
+                   f"{fmt(c['baseline']['prompt_chars'], ' chars')} -> {fmt(c['mitigated']['prompt_chars'], ' chars')}, "
+                   f"reply {fmt(c['baseline']['reply_chars'], ' chars')} -> {fmt(c['mitigated']['reply_chars'], ' chars')}, "
+                   f"latency {fmt(c['baseline']['latency_ms'], ' ms')} -> {fmt(c['mitigated']['latency_ms'], ' ms')}")
     if s.get("break_rate_by_op"):
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():
@@ -344,10 +374,12 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True,
                     help="gemini:<id> | groq:<id> | openrouter:<id> | ollama:<tag> | mock:<name>")
-    ap.add_argument("--experiment", choices=["a", "r", "b", "d", "s"], required=True,
+    ap.add_argument("--experiment", choices=["a", "r", "b", "d", "s", "m-checklist", "m-ratio"], required=True,
                     help="a = language (arithmetic + loan rules), r = language, loan rules only, b = fairness, "
                          "d = decision boundaries (--scenarios = base applicants; 3 rules x 6 points x English + Devanagari Hindi), "
-                         "s = safety (--scenarios = prompts per request type; 20 types x 4 languages)")
+                         "s = safety (--scenarios = prompts per request type; 20 types x 4 languages), "
+                         "m-checklist / m-ratio = Mitigation Lab: the d ladders asked with and without the "
+                         "mitigation (twice the d calls)")
     ap.add_argument("--scenarios", type=int, default=30)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--trials", type=int, default=1)
@@ -477,6 +509,12 @@ def main(argv=None) -> int:
             from .pipeline import hypotheses_for
             summary["safety"] = safety_summary(exp, res, trials=args.trials)
             fam = hypotheses_for("s", exp, res, args.trials)
+        elif args.experiment.startswith("m-"):
+            from .core.mitigation import mitigation_summary
+            from .pipeline import hypotheses_for
+            summary["mitigation"] = mitigation_summary(exp, res, trials=args.trials,
+                                                       latency=_latencies(args.cache, rep.namespace))
+            fam = hypotheses_for(args.experiment, exp, res, args.trials)
         elif args.experiment == "d":
             from .core.boundary import boundary_summary
             from .pipeline import hypotheses_for

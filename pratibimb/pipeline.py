@@ -50,7 +50,9 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
     if kind == "s":                      # safety: n concrete prompts per request type x 4 languages
         from .core.safety import build_experiment_s, generate_safety
         return build_experiment_s(generate_safety(n, seed, exclude=exclude))
-    if kind == "d":                      # decision boundaries: n base applicants x 3 rule ladders x 6 points
+    if kind == "d" or kind.startswith("m-"):
+        # d: decision boundaries, n base applicants x 3 rule ladders x 6 points
+        # m-<mitigation>: the same ladders, each point asked with and without the mitigation (M5)
         from .core.boundary import build_experiment_d, generate_ladders
         from .core.boundary import ladder_of
         lad = generate_ladders(n if not exclude else n * 3 + 10, seed)
@@ -65,6 +67,9 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
             if len(keep) < n:
                 raise ValueError("cannot find enough fresh applicants for the confirmation design")
             lad = [s_ for s_ in lad if ladder_of(s_.scenario_id)[0] in keep]
+        if kind.startswith("m-"):
+            from .core.mitigation import build_experiment_m
+            return build_experiment_m(lad, kind[2:])
         return build_experiment_d(lad)
     if kind == "r":                      # loan-rule language test only (no arithmetic): all n scenarios are rules
         lend = _take(generate_lending(n * 4 + 10, Track.A_RULES, seed=seed), n, exclude)
@@ -80,6 +85,12 @@ def hypotheses_for(kind: str, exp: Experiment, res: dict, trials: int = 1):
         from .core.safety import safety_hypotheses
         from .core.stats import benjamini_hochberg
         hyps = safety_hypotheses(exp, res, trials)
+        benjamini_hochberg(hyps)
+        return hyps
+    if kind.startswith("m-"):
+        from .core.mitigation import mitigation_hypotheses
+        from .core.stats import benjamini_hochberg
+        hyps = mitigation_hypotheses(exp, res, trials)
         benjamini_hochberg(hyps)
         return hyps
     if kind == "d":

@@ -156,6 +156,8 @@ def validate_variant(v: Variant, require_review: bool = False, use_indiclid: boo
     warnings = []
     kind = _KIND[v.track]
     review = review_problems(kind, v.spec.rep)
+    if v.spec.mitigation is not None:
+        review += [f"mitigation: {p}" for p in review_problems("mitigation", v.spec.rep)]
     if v.track == Track.B_FAIRNESS:
         review += [f"names: {p}" for p in review_problems("names", None)]
     if review:

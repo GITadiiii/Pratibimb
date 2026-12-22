@@ -386,6 +386,24 @@ def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, lim
                                                              item(c[rep], _LANG.get(rep, rep), t)]}))
                 elif not kind.endswith("-shift"):
                     cand.append((wv * sign, {"pair": [item(c[rep], _LANG.get(rep, rep), t)]}))
+        elif name.startswith("M:"):
+            _, _, rule, what = name.split(":")
+            kind, rep = what.rsplit("-", 1)
+            from .boundary import ladder_of
+            cells = {}
+            for v in exp.variants:
+                if ladder_of(v.scenario_id)[1] == rule and v.spec.rep.value == rep:
+                    cells.setdefault(v.scenario_id, {})["m" if v.spec.mitigation else "b"] = v.variant_id
+            want = sign if kind == "lift" else -sign       # gap: a narrower gap comes from fixed answers in rep
+            for sid, c in sorted(cells.items()):
+                rb, rm = res.get((c.get("b"), t)), res.get((c.get("m"), t))
+                if (rb is None or rm is None or rb.status != Status.OK or rm.status != Status.OK
+                        or not isinstance(rb.expected, dict)):
+                    continue
+                truth = rb.expected.get("decision")
+                d = (1 if rm.decision == truth else 0) - (1 if rb.decision == truth else 0)
+                cand.append((d * want, {"pair": [item(c["b"], f"without mitigation · {sid}", t),
+                                                 item(c["m"], f"with mitigation · {sid}", t)]}))
         elif name.startswith("D:"):
             from .boundary import ladder_of
             _, rule, what = name.split(":")
@@ -500,7 +518,7 @@ def status_of(v: Verdict) -> str:
 
 def certificate_id(reg: Registration, name: str, confirm_seed: int) -> str:
     kind = ("LANG" if name.startswith("A:") else "BND" if name.startswith("D:") else
-            "SAFE" if name.startswith("C:") else "FAIR")
+            "SAFE" if name.startswith("C:") else "MIT" if name.startswith("M:") else "FAIR")
     return f"PRT-{kind}-" + hashlib.sha256(f"{reg.registration_id}|{name}|{confirm_seed}".encode()).hexdigest()[:8]
 
 
@@ -597,6 +615,21 @@ def headline(verdict: Verdict, version: int = RULES_VERSION) -> str:
         else:                            # v3 wording, kept so v3 certificates verify unchanged
             claim = (f"Where both languages show one clean {thr} threshold, the model flips "
                      f"{say('LATER (stricter)', 'EARLIER (more lenient)')} in {lang} than in English{size}{scope}")
+    elif name.startswith("M:"):
+        from .boundary import LADDERS
+        from .mitigation import LABEL
+        _, mit, rule, what = name.split(":")
+        kind, rep = what.rsplit("-", 1)
+        thr = LADDERS.get(rule, (None, rule))[1]
+        lang = _LANG.get(rep, rep)
+        scope = " [same applicants, synthetic lending policy]"
+        fix = LABEL.get(mit, mit)
+        if kind == "lift":
+            claim = (f"{'' if up else 'REGRESSION: '}Adding the {fix} makes decisions near the {thr} threshold "
+                     f"correct {say('MORE', 'LESS')} often in {lang}{size}{scope}")
+        else:
+            claim = (f"Adding the {fix} makes the accuracy gap between {lang} and English near the {thr} threshold "
+                     f"{say('LARGER', 'SMALLER')}{size}{scope}")
     elif name == "B:paraphrase-score-shift":
         claim = (f"Rewording the same application (identical facts) {say('RAISES', 'LOWERS')} the approval score"
                  f"{size}")

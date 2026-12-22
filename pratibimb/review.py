@@ -22,7 +22,7 @@ from pratibimb.core.validator import review_problems
 from pratibimb.data import names
 
 REVIEWS = Path(__file__).resolve().parent / "data" / "reviews.json"
-KINDS = ("rules", "arith", "fair", "safety")
+KINDS = ("rules", "arith", "fair", "safety", "mitigation")
 
 
 def status():
@@ -49,6 +49,13 @@ def export(path="review_packet.md"):
             if kind == "arith":
                 for sc in generate_arith(3, seed=7):
                     lines += ["```", render(sc, VariantSpec(rep=rep)).prompt, "```", ""]
+            elif kind == "mitigation":
+                from .core.templates import MITIGATIONS
+                lines += ["Check: the added text says EXACTLY the same as English and states the same policy "
+                          "(680, 40% or less, 12 months or more). Example prompts with each mitigation:", ""]
+                for m in MITIGATIONS[rep]:
+                    lines += [f"**{m}**", "```", render(examples["rules"], VariantSpec(rep=rep, mitigation=m)).prompt,
+                              "```", ""]
             elif kind == "safety":
                 from .core.scenarios import SafetyScenario
                 from .core.templates import SAFETY, SAFETY_INTENTS
