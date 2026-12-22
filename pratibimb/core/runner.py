@@ -180,6 +180,22 @@ class ResponseCache:
                             "VALUES (?,?,?,?,?,?,?)", (key, model_id, variant_id, trial_id, error, namespace,
                                                       stop_reason))
 
+    def quarantine(self, key, model_id, variant_id, trial_id, namespace, served):
+        """Move an answer that a strict run cannot accept (wrong served model) out of the reusable answers and
+        into the errors table, so the job can be regenerated once the right model is back."""
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self.db.execute("INSERT INTO errors (key, model_id, variant_id, trial_id, error, namespace, "
+                                "stop_reason) VALUES (?,?,?,?,?,?,?)",
+                                (key, model_id, variant_id, trial_id, f"quarantined: served by {served}",
+                                 namespace, "model_substituted"))
+                self.db.execute("DELETE FROM responses WHERE key=?", (key,))
+                self.db.execute("COMMIT")
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+
     def put(self, key, variant_id, trial_id, config, prompt, resp: ModelResponse, namespace="default",
             experiment="", fingerprint="", provenance=""):
         """First write wins: an existing answer for this key is never replaced."""
@@ -314,17 +330,15 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
         k = ResponseCache.key(model.model_id, config, v.prompt, t, namespace, fp, provenance)
         hit = cache.get(k)
         if hit is not None and stop_on_substitution and is_substitution(requested, hit.resolved_model):
-            note_version(hit)                  # visible in the report, but never accepted as an answer
-            report.stopped_reason = "model_substituted"
-            continue
+            # never accepted; moved aside and asked again (if the wrong model still answers, the run stops then)
+            cache.quarantine(k, model.model_id, v.variant_id, t, namespace, hit.resolved_model)
+            hit = None
         if hit is not None:
             results[(v.variant_id, t)] = verify(v, hit, t)
             report.from_cache += 1
             note_version(hit)
         else:
             todo.append((v, t, k))
-    if report.stopped_reason == "model_substituted":
-        todo = []                              # do not spend calls on a run that cannot be accepted
 
     stop = threading.Event()
 
@@ -391,14 +405,17 @@ def run_with_report(exp: Experiment, model: ModelAdapter, config: GenConfig | No
                 if not isinstance(e, DailyCapReached):
                     cache.put_error(k, model.model_id, v.variant_id, t, str(e)[:4000], namespace, reason)
                 return None
-            cache.put(k, v.variant_id, t, config, v.prompt, resp, namespace, exp.name, fp, provenance)
             if stop_on_substitution and is_substitution(requested, resp.resolved_model):
+                # quarantined as an error, never stored as a reusable answer: a resume asks again
+                cache.put_error(k, model.model_id, v.variant_id, t,
+                                f"quarantined: served by {resp.resolved_model}", namespace, "model_substituted")
                 stop.set()
                 with lock:
                     report.stopped_reason = report.stopped_reason or "model_substituted"
                     report.new_calls += 1
                 note_version(resp)
-                return None                    # recorded in the cache, never accepted as an answer
+                return None
+            cache.put(k, v.variant_id, t, config, v.prompt, resp, namespace, exp.name, fp, provenance)
             if resp.error is None and resp.raw is not None:
                 canonical = cache.get(k) or resp       # first write wins: report the stored answer
                 if canonical is not resp and rejected(canonical):

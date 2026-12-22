@@ -460,7 +460,20 @@ class OllamaAdapter(_HttpAdapter):
         self.url = f"{base}/api/chat"
         self._digest: str | None = None
         self._digest_tried = False
-        self.pinned: str | None = None      # digest expected for the whole run (set on first use)
+        self.pinned: str | None = None      # digest expected for the whole run
+        self._pin_done = False
+
+    def pin(self, attempts: int = 1, wait: float = 0.0) -> str | None:
+        """Fix the run's expected weights ONCE. Every fingerprint (discovery, confirmation, replay) uses this
+        value, so a digest that only becomes readable later can never split one run into two fingerprints."""
+        if not self._pin_done:
+            for i in range(max(1, attempts)):
+                d = self.weights_digest(refresh=True)
+                if d or i == attempts - 1:
+                    break
+                time.sleep(wait)
+            self.pinned, self._pin_done = d, True
+        return self.pinned
 
     def fetch_digest(self) -> str | None:
         """Full SHA-256 digest of the weights behind the tag (from /api/tags), validated; None if unavailable or
@@ -506,8 +519,7 @@ class OllamaAdapter(_HttpAdapter):
         """The digest is read BEFORE and AFTER every answer and compared with the digest pinned at the start of the
         run. If they differ (a re-pull or swap while the answer was produced), the answer is labelled with a
         non-matching identity, so a run that refuses substitution never accepts it, and no finding can use it."""
-        if self.pinned is None:
-            self.pinned = self.weights_digest(refresh=True)
+        self.pin()
         before = self.weights_digest(refresh=True)
         self._turn_digest = before
         resp = super().generate(prompt, config, **kw)
@@ -561,10 +573,7 @@ class OllamaAdapter(_HttpAdapter):
 
     def fingerprint(self, config):
         url, _, payload = self.build("<<PROMPT>>", config)
-        d = self.weights_digest()
-        if self.pinned is None:
-            self.pinned = d                  # the run's expected weights, fixed when the run is planned
-        blob = json.dumps({"url": url, "payload": payload, "account": "local", "weights": d},
+        blob = json.dumps({"url": url, "payload": payload, "account": "local", "weights": self.pin()},
                           sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()[:16]
 

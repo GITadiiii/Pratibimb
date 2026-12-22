@@ -136,7 +136,9 @@ def language_hypotheses(exp: Experiment, res: dict[tuple[str, int], Verified], t
                 out.append(_hyp(f"A:contradiction-{rep}",
                                 f"Does the model contradict its own reasons more often in English than in {rep}?",
                                 "pp", common, worse_if_positive=True,
-                                note="decision vs the model's own complete reason codes; positive = more in English"))
+                                note=(f"decision vs the model's own complete reason codes; positive = more in English; "
+                                      f"{len(common)} scenarios with valid reasons in both versions (English "
+                                      f"{len(con['en'])}, {rep} {len(con[rep])})")))
     # accuracy penalty per representation vs English (overall success; API errors excluded)
     raw_correct = defaultdict(lambda: defaultdict(list))
     for v in exp.variants:

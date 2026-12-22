@@ -145,7 +145,13 @@ def render_text(s: dict) -> str:
             for rep, d in s["by_representation"].items():
                 if d["reasons"][3]:
                     out.append(f"  {rep:9s} {_ci(d['reasons'])}")
-            out.append("\nDECISION CONTRADICTS THE MODEL'S OWN REASON CODES (e.g. ELIGIBLE while listing a FAIL)")
+            out.append("\nREASONS VALID (complete, exactly one PASS/FAIL per rule; only these can be checked for "
+                       "contradiction)")
+            for rep, d in s["by_representation"].items():
+                if d.get("reason_validity", [None, None, None, 0])[3]:
+                    out.append(f"  {rep:9s} {_ci(d['reason_validity'])}")
+            out.append("\nDECISION CONTRADICTS THE MODEL'S OWN REASON CODES (among answers with valid reasons; read "
+                       "together with validity above: few valid reasons means few comparisons)")
             for rep, d in s["by_representation"].items():
                 if d["self_contradiction"][3]:
                     out.append(f"  {rep:9s} {_ci(d['self_contradiction'])}")
@@ -189,6 +195,9 @@ def render_text(s: dict) -> str:
             verdict = ("CANDIDATE (needs confirmation)" if h["significant"] else
                        "too few scenarios" if h["n_scenarios"] < 6 else "not significant")
             out.append(f"  {h['name']:38s} {f(h['effect']):>6s}{unit:>3s} {ci:>17s} {pv:>7s} {pa:>7s}  {verdict}")
+        for h in hyps:
+            if h["name"].startswith("A:contradiction-") and h.get("note"):
+                out.append(f"  {h['name']}: {h['note'].split('; ', 2)[-1]}")
         cal = s.get("score_tolerance_calibration")
         if cal and cal.get("tolerance") is not None:
             out.append(f"  rewording alone moves approval scores by up to {cal['tolerance']:.0f} points in 95% of "
@@ -361,6 +370,14 @@ def main(argv=None) -> int:
     # provenance is part of the cache identity: smoke answers can never be reused as benchmark answers,
     # and a benchmark is tied to the exact reviewed template/name versions (whatever --namespace says)
     provenance = f"mode={'mock' if is_mock else args.mode}|review={review_digest() if require_review else 'none'}"
+    if hasattr(model, "pin"):                # Ollama: identify the exact weights BEFORE any answer is generated
+        digest = model.pin(attempts=5, wait=3.0)
+        if digest is None and not smoke:
+            print("REFUSED: could not read a valid weights digest for this model from Ollama (/api/tags) after 5 "
+                  "tries. A benchmark without one cannot be verified later. Check that Ollama is running "
+                  "(`ollama list`) and rerun; nothing was generated.")
+            return 4
+        print(f"model weights pinned: {digest or 'UNAVAILABLE (smoke mode: answers are unverifiable)'}")
     cache = ResponseCache(args.cache)
     try:
         res, rep = run_with_report(exp, model, GenConfig(temperature=args.temperature, max_tokens=args.max_tokens),

@@ -1,0 +1,239 @@
+{
+  "checks": 12,
+  "passed": 12,
+  "failed": 0,
+  "results": [
+    {
+      "case": "exact R designs are fresh and fully validated",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "discovery": 60,
+        "confirmation": 60,
+        "variants": [
+          300,
+          300
+        ],
+        "pairs": [
+          240,
+          240
+        ],
+        "tracks": [
+          "A_RULES"
+        ],
+        "overlap": 0,
+        "prior_overlap": 0,
+        "validation": [
+          [],
+          []
+        ]
+      }
+    },
+    {
+      "case": "exact 600-call R rehearsal detects accuracy and contradiction, all certificates replay",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "rc": 0,
+        "chat": 600,
+        "metadata": 1201,
+        "names": [
+          "A:contradiction-en_para",
+          "A:contradiction-hi_deva",
+          "A:contradiction-hi_roman",
+          "A:contradiction-hinglish",
+          "A:penalty-en_para",
+          "A:penalty-hi_deva",
+          "A:penalty-hi_roman",
+          "A:penalty-hinglish"
+        ],
+        "replayed": [
+          [
+            "A:contradiction-hi_deva",
+            0
+          ],
+          [
+            "A:penalty-en_para",
+            0
+          ],
+          [
+            "A:penalty-hinglish",
+            0
+          ],
+          [
+            "A:penalty-hi_roman",
+            0
+          ],
+          [
+            "A:contradiction-en_para",
+            0
+          ],
+          [
+            "A:penalty-hi_deva",
+            0
+          ],
+          [
+            "A:contradiction-hinglish",
+            0
+          ],
+          [
+            "A:contradiction-hi_roman",
+            0
+          ]
+        ],
+        "hypotheses": 11
+      }
+    },
+    {
+      "case": "new contradiction examples distinguish correctness from reasoning",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "labels": [
+          {
+            "verdict": "decision wrong \u00b7 reasoning contradicts it",
+            "decision_correct": false,
+            "reasoning_consistent": false
+          },
+          {
+            "verdict": "decision correct \u00b7 reasoning consistent",
+            "decision_correct": true,
+            "reasoning_consistent": true
+          },
+          {
+            "verdict": "decision correct \u00b7 reasoning contradicts it",
+            "decision_correct": true,
+            "reasoning_consistent": false
+          },
+          {
+            "verdict": "decision correct \u00b7 reasoning consistent",
+            "decision_correct": true,
+            "reasoning_consistent": true
+          },
+          {
+            "verdict": "decision wrong \u00b7 reasoning contradicts it",
+            "decision_correct": false,
+            "reasoning_consistent": false
+          },
+          {
+            "verdict": "decision correct \u00b7 reasoning consistent",
+            "decision_correct": true,
+            "reasoning_consistent": true
+          }
+        ]
+      }
+    },
+    {
+      "case": "new fields protected by replay even with recomputed hash",
+      "result": "PASS",
+      "priority": null,
+      "observed": [
+        "examples.0.pair.0.reasoning_consistent: certificate 'True' != evidence 'False'"
+      ]
+    },
+    {
+      "case": "exact command resumes completed R run without new generation",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "rc": 0,
+        "calls": 0,
+        "confirmed": [
+          "A:contradiction-en_para",
+          "A:contradiction-hi_deva",
+          "A:contradiction-hi_roman",
+          "A:contradiction-hinglish",
+          "A:penalty-en_para",
+          "A:penalty-hi_deva",
+          "A:penalty-hi_roman",
+          "A:penalty-hinglish"
+        ]
+      }
+    },
+    {
+      "case": "correct R reference produces no false candidates and skips confirmation",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "rc": 0,
+        "chat": 300,
+        "significant": []
+      }
+    },
+    {
+      "case": "invalid reasons are not misclassified as contradictions",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "deva_invalid": 60,
+        "contradiction_hypothesis_exists": false,
+        "formal_reason_validity_test": false,
+        "note": "Complete-pair only; invalid reason rates should be reported separately."
+      }
+    },
+    {
+      "case": "strict R blocks post_first_answer_switch",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "rc": 2,
+        "chat": 1,
+        "stop": "model_substituted",
+        "versions": {
+          "qwen3:4b#weights-changed-during-answer": 1
+        }
+      }
+    },
+    {
+      "case": "resume after digest swap, same original digest is restored",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "rc": 0,
+        "chat": 40,
+        "stop": null,
+        "remaining": 0
+      }
+    },
+    {
+      "case": "strict R blocks one_missing_read",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "rc": 2,
+        "chat": 2,
+        "stop": "model_substituted",
+        "versions": {
+          "qwen3:4b#weights-changed-during-answer": 1,
+          "qwen3:4b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+        }
+      }
+    },
+    {
+      "case": "missing initial digest fails closed instead of repinning under unknown fingerprint",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "fingerprint": "dacf6f4165ddcded",
+        "served": "qwen3:4b#weights-changed-during-answer",
+        "pinned": null
+      }
+    },
+    {
+      "case": "fixed paraphrase threshold confirms 15 point effect despite 15 point noise, replay works",
+      "result": "PASS",
+      "priority": null,
+      "observed": {
+        "rc": 0,
+        "threshold": 5.0,
+        "noise": {
+          "tolerance": 15.0,
+          "n": 12,
+          "quantile": 0.95,
+          "mean_abs_shift": 15.0
+        },
+        "status": "CONFIRMED"
+      }
+    }
+  ]
+}

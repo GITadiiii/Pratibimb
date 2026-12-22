@@ -67,6 +67,7 @@ def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0, trials: int = 1)
     trial_list = list(range(trials)) if trials > 1 else [trial]
     cond, overall = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list))
     reasons, contradict = defaultdict(lambda: defaultdict(list)), defaultdict(lambda: defaultdict(list))
+    validity = defaultdict(lambda: defaultdict(list))
     cov, planned, infra = defaultdict(lambda: [0, 0]), defaultdict(int), defaultdict(int)
     for v in exp.variants:
         if not _is_plain(v):
@@ -86,17 +87,23 @@ def accuracy_by_rep(exp: Experiment, res: dict, trial: int = 0, trials: int = 1)
                 cond[rep][v.scenario_id].append(1.0 if r.correct else 0.0)
                 if r.reasons_correct is not None:
                     reasons[rep][v.scenario_id].append(1.0 if r.reasons_correct else 0.0)
+                if v.track.name == "A_RULES":
+                    validity[rep][v.scenario_id].append(1.0 if r.reasons_consistent is not None else 0.0)
                 if r.reasons_consistent is not None:
                     contradict[rep][v.scenario_id].append(0.0 if r.reasons_consistent else 1.0)
     agg = lambda d: {k: mean(x) for k, x in d.items() if x}  # noqa: E731
     out = {}
     for rep in planned:
         c, o, rs, cd = agg(cond[rep]), agg(overall[rep]), agg(reasons[rep]), agg(contradict[rep])
+        vd = agg(validity[rep])
         out[rep] = {"planned": planned[rep], "infra_errors": infra[rep], "attempted": cov[rep][1],
                     "valid": cov[rep][0], "trials": len(trial_list),
                     "coverage": cov[rep][0] / cov[rep][1] if cov[rep][1] else NAN,
                     "conditional": bootstrap_ci(c) + (len(c),), "overall": bootstrap_ci(o) + (len(o),),
-                    "reasons": bootstrap_ci(rs) + (len(rs),), "self_contradiction": bootstrap_ci(cd) + (len(cd),)}
+                    "reasons": bootstrap_ci(rs) + (len(rs),), "self_contradiction": bootstrap_ci(cd) + (len(cd),),
+                    # share of answered loan-rule decisions whose reasons are complete and valid (one code per rule):
+                    # only these can be checked for self-contradiction
+                    "reason_validity": bootstrap_ci(vd) + (len(vd),)}
     return out
 
 

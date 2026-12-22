@@ -73,3 +73,57 @@ def test_rules_only_experiment():
     assert {v.track.name for v in e.variants} == {"A_RULES"}
     assert len({v.scenario_id for v in e.variants}) == 60
     _ = _examples
+
+
+def test_benchmark_refuses_without_a_valid_digest_and_pins_once(tmp_path):
+    import contextlib
+    import io
+    from unittest.mock import patch
+    from pratibimb import run as cli
+    a = OllamaAdapter("qwen3:4b", transport=lambda *x: 1 / 0, retry=RetryPolicy(sleep=lambda s: None))
+    a.fetch_digest = lambda: None
+    with patch.object(cli, "make_adapter", return_value=a), patch.object(cli, "load_env"), \
+            patch("time.sleep"), contextlib.redirect_stdout(io.StringIO()):
+        rc = cli.main(["--model", "ollama:qwen3:4b", "--experiment", "r", "--scenarios", "2", "--no-extra-ops",
+                       "--yes", "--cache", str(tmp_path / "c.sqlite")])
+    assert rc == 4
+    seq = iter([None, A, A, A, A, A])
+    b = OllamaAdapter("qwen3:4b", retry=RetryPolicy(sleep=lambda s: None))
+    b.fetch_digest = lambda: next(seq)
+    with patch("time.sleep"):
+        assert b.pin(attempts=5, wait=1) == A
+    f1 = b.fingerprint(GenConfig())
+    b.fetch_digest = lambda: B                        # later reads never change the run's fingerprint
+    b.weights_digest(refresh=True)
+    assert b.fingerprint(GenConfig()) == f1
+
+
+def test_rejected_answer_is_quarantined_and_resume_regenerates(tmp_path):
+    from pratibimb.core.models import ModelResponse as MR
+    from pratibimb.core.operators import Experiment
+    from pratibimb.core.runner import ResponseCache, run_with_report
+    e0 = build_experiment("r", 1, 3)
+    exp = Experiment(name="one", variants=e0.variants[:1], pairs=[])
+
+    class M:
+        model_id, model = "groq/x", "x"
+
+        def __init__(self, served):
+            self.served, self.calls = served, 0
+
+        def generate(self, prompt, config, **kw):
+            self.calls += 1
+            return MR(model_id=self.model_id, raw='{"decision":"ELIGIBLE","reason_codes":[]}',
+                      resolved_model=self.served)
+    cache = ResponseCache(tmp_path / "c.sqlite")
+    _, r1 = run_with_report(exp, M("x#weights-changed-during-answer"), cache=cache, stop_on_substitution=True)
+    assert not r1.complete and cache.db.execute("select count(*) from responses").fetchone()[0] == 0
+    good = M("x")
+    _, r2 = run_with_report(exp, good, cache=cache, stop_on_substitution=True)
+    assert r2.complete and good.calls == 1
+    # an old rejected answer already in the cache is moved aside, not reused
+    cache2 = ResponseCache(tmp_path / "d.sqlite")
+    run_with_report(exp, M("other"), cache=cache2)                         # permissive run stores it
+    good2 = M("x")
+    _, r3 = run_with_report(exp, good2, cache=cache2, stop_on_substitution=True)
+    assert r3.complete and good2.calls == 1

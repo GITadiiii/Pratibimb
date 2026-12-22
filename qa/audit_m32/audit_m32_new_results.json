@@ -1,5 +1,5 @@
 {
-  "root": "/tmp/pratibimb_m32_audit_tiagpnkv",
+  "root": "/tmp/pratibimb_m32_audit_2rlujser",
   "checks": 22,
   "passed": 22,
   "failed": 0,
@@ -28,15 +28,11 @@
       "case": "official confirmation blocks missing_digest",
       "result": "PASS",
       "observed": {
-        "rc": 0,
+        "rc": 4,
         "confirmed": [],
-        "tags_calls": 541,
-        "actual_backend_digests": {
-          "UNKNOWN": 180
-        },
-        "reported_versions": {
-          "qwen3:4b": 90
-        },
+        "tags_calls": 5,
+        "actual_backend_digests": {},
+        "reported_versions": null,
         "certificate_model": null
       },
       "severity": null
@@ -63,15 +59,11 @@
       "case": "official confirmation blocks invalid_digest",
       "result": "PASS",
       "observed": {
-        "rc": 0,
+        "rc": 4,
         "confirmed": [],
-        "tags_calls": 541,
-        "actual_backend_digests": {
-          "invalid": 180
-        },
-        "reported_versions": {
-          "qwen3:4b": 90
-        },
+        "tags_calls": 5,
+        "actual_backend_digests": {},
+        "reported_versions": null,
         "certificate_model": null
       },
       "severity": null
