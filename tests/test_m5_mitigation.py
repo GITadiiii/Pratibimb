@@ -138,9 +138,10 @@ def test_missing_cells_stay_visible_and_are_not_tested():
     row = s["rules"]["credit/en"]
     assert row["planned"] == 10 and row["ladders"] == 0 and not row["tested"] and row["baseline_accuracy"] is None
     assert len(s["rules"]) == 6
-    names = {h.name for h in hypotheses_for("m-checklist", exp, res)}
-    assert "M:checklist:credit:lift-en" not in names and "M:checklist:credit:gap-hi_deva" not in names
-    assert "M:checklist:debt:lift-en" in names
+    hs = {h.name: h for h in hypotheses_for("m-checklist", exp, res)}
+    for n in ("M:checklist:credit:lift-en", "M:checklist:credit:gap-hi_deva"):   # kept in the family, p = 1
+        assert hs[n].p_value == 1.0 and hs[n].note.startswith("INSUFFICIENT EVIDENCE") and not hs[n].significant
+    assert hs["M:checklist:debt:lift-en"].note.startswith("accuracy")
     from pratibimb.run import render_text
     text = render_text({"coverage": {}, "mitigation": s})
     assert "credit/en" in text and "0/10  INSUFFICIENT EVIDENCE" in text
@@ -182,7 +183,75 @@ def test_validation_removes_planted_regression(tmp_path):
     s, out = _run(tmp_path, SaysFailButApproves(), kind="m-checklist+validate")
     assert not [v for v in s["confirmation"]["verdicts"] if v["confirmed"]] if s.get("confirmation") else True
     assert s["mitigation"]["rules"]["tenure/hi_deva"]["mitigated_accuracy"] == 1.0
-    assert s["mitigation"]["cost"]["mitigated"]["decisions_corrected"] > 0 and "decisions corrected" in out
+    assert s["mitigation"]["cost"]["mitigated"]["changed_to_correct"] > 0 and "became correct" in out
     s2, _ = _run(tmp_path / "x", SaysFailButApproves(), kind="m-checklist")           # without it: a regression
     assert any(v["name"] == "M:checklist:tenure:lift-hi_deva" and v["confirmed"]
                for v in s2["confirmation"]["verdicts"])
+
+
+def _answers(exp, change=lambda v, b: None):
+    from pratibimb.core.verifier import verify as _v
+    ref, res = PromptOnlyReferenceModel(), {}
+    for v in exp.variants:
+        r = ref.generate(v.prompt, GenConfig())
+        b = json.loads(r.raw)
+        if change(v, b) == "drop":
+            continue
+        res[(v.variant_id, 0)] = _v(v, r.model_copy(update={"raw": json.dumps(b)}))
+    return res
+
+
+def test_m53_joint_four_cell_coverage_and_full_family():
+    exp = build_experiment("m-checklist", 10, 5)
+
+    def drop(v, b):              # English misses applicants 0-1, Hindi misses 2-3 (credit): 8/10 each, 6/10 jointly
+        head, rule, _ = ladder_of(v.scenario_id)
+        i = int(head.rsplit("_", 1)[1])
+        if rule == "credit" and v.spec.mitigation and ((v.spec.rep == Rep.EN and i < 2) or
+                                                       (v.spec.rep == Rep.HI_DEVA and i in (2, 3))):
+            return "drop"
+    res = _answers(exp, drop)
+    v5 = {h.name: h for h in hypotheses_for("m-checklist", exp, res, version=5)}
+    assert len(v5) == 9                                          # the planned family is always complete
+    g = v5["M:checklist:credit:gap-hi_deva"]
+    assert g.p_value == 1.0 and "INSUFFICIENT EVIDENCE: 6/10" in g.note
+    v4 = {h.name for h in hypotheses_for("m-checklist", exp, res, version=4)}
+    assert "M:checklist:credit:gap-hi_deva" in v4                # old rule kept for old certificates
+
+
+def test_m53_validation_reports_harm_and_certificate_shows_both_decisions():
+    from pratibimb.core.evidence import _item
+    from pratibimb.core.mitigation import mitigation_summary
+    exp = build_experiment("m-checklist+validate", 10, 5)
+
+    def wrong_code(v, b):        # qualifying applicant, right decision, but a wrong FAIL code -> validation harms
+        if v.spec.mitigation and b["decision"] == "ELIGIBLE" and ladder_of(v.scenario_id)[1] == "debt":
+            b["reason_codes"] = ["CREDIT_SCORE_PASS", "DEBT_RATIO_FAIL", "EMPLOYMENT_DURATION_PASS"]
+    res = _answers(exp, wrong_code)
+    s = mitigation_summary(exp, res)
+    c = s["cost"]["mitigated"]
+    assert c["decisions_changed"] > 0 and c["changed_to_wrong"] == c["decisions_changed"] and c["changed_to_correct"] == 0
+    tw = s["three_way"]["debt/en"]
+    assert tw["B_model_decision"] == 1.0 and tw["C_after_validation"] < 1.0
+    vid = next(k[0] for k, r in res.items() if any(n.startswith("VALIDATED") for n in r.notes))
+    by = {v.variant_id: v for v in exp.variants}
+    it = _item(by, res, vid, "x", version=5)
+    assert it["model_decision"] == "ELIGIBLE" and it["validated_decision"] == "INELIGIBLE"
+    assert it["ground_truth"] == "ELIGIBLE" and "correct -> WRONG" in it["validation"]
+    assert "validation" not in _item(by, res, vid, "x", version=4)  # v4 certificates unchanged
+
+
+def test_m53_ratio_rounding_never_crosses_threshold():
+    from pratibimb.core.scenarios import LendingProfile
+    from pratibimb.core.templates import mitigation_lines
+    base = dict(credit_score=700, employment_months=24, loan_amount=100000)
+    for debt, inc in ((40040, 100000), (39960, 100000), (40000, 100000)):
+        line = mitigation_lines("ratio", Rep.EN, LendingProfile(monthly_income=inc, monthly_debt=debt, **base))[0]
+        shown = float(line.rsplit(": ", 1)[1].rstrip("%."))
+        assert (shown <= 40) == (debt * 100 / inc <= 40), line
+
+
+def test_m53_standalone_validate_is_not_offered():
+    import pytest
+    with pytest.raises(ValueError):
+        build_experiment("m-validate", 2, 7)

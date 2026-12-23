@@ -113,11 +113,11 @@ def verify_offline(c: dict, cache_path: str) -> list[str]:
                         "when the certificate was issued (an answer was changed)")
     if dver != reg.served_models:
         problems.append(f"served models in the stored discovery answers {dver} differ from the registration")
-    dfam = hypotheses_for(kind, disc, dres, reg.trials)
+    dfam = hypotheses_for(kind, disc, dres, reg.trials, version=reg.rules_version)
     if sorted(h.name for h in dfam) != reg.family or \
             sorted(h.name for h in dfam if h.significant) != sorted(h.name for h in reg.candidates):
         problems.append("registered candidates do not follow from the stored discovery answers")
-    v = next((x for x in confirm(reg, hypotheses_for(kind, conf, cres, reg.trials), served_confirm=cver)
+    v = next((x for x in confirm(reg, hypotheses_for(kind, conf, cres, reg.trials, version=reg.rules_version), served_confirm=cver)
               if x.name == c["hypothesis"]), None)
     if v is None:
         return problems + ["hypothesis was not a registered candidate"]
@@ -192,7 +192,7 @@ def main(argv=None) -> int:
         print(f"live replay incomplete ({rep.stopped_reason or str(rep.errors) + ' errors'}); "
               f"{rep.remaining} prompts left")
         return 2
-    v = next(x for x in confirm(reg, hypotheses_for(kind, conf, res, reg.trials), served_confirm=rep.version_counts)
+    v = next(x for x in confirm(reg, hypotheses_for(kind, conf, res, reg.trials, version=reg.rules_version), served_confirm=rep.version_counts)
              if x.name == c["hypothesis"])
     eff = v.confirmation.effect if v.confirmation else None
     print(f"live ({rep.version_counts}): effect {eff} vs certificate {c['confirmation'].get('effect')}; "

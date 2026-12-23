@@ -228,9 +228,17 @@ def render_text(s: dict) -> str:
                    f"{fmt(c['baseline']['prompt_chars'], ' chars')} -> {fmt(c['mitigated']['prompt_chars'], ' chars')}, "
                    f"reply {fmt(c['baseline']['reply_chars'], ' chars')} -> {fmt(c['mitigated']['reply_chars'], ' chars')}, "
                    f"latency {fmt(c['baseline']['latency_ms'], ' ms')} -> {fmt(c['mitigated']['latency_ms'], ' ms')}")
-        if c["mitigated"].get("decisions_corrected"):
-            out.append(f"  decisions corrected by output validation: {c['mitigated']['decisions_corrected']} "
-                       "(the model's decision contradicted its own reason codes)")
+        if c["mitigated"].get("decisions_changed") is not None and m["mitigation"].endswith("+validate"):
+            out.append(f"  output validation changed {c['mitigated']['decisions_changed']} decisions (decision "
+                       f"contradicted the model's own codes): {c['mitigated']['changed_to_correct']} became correct, "
+                       f"{c['mitigated']['changed_to_wrong']} became WRONG")
+        if m.get("three_way"):
+            out.append("  EXPLORATORY three-way view on the same answers (A baseline, B mitigated prompt as the model "
+                       "decided, C = B after validation; point accuracy):")
+            for k, d in m["three_way"].items():
+                a = m["rules"][k]["baseline_accuracy"]
+                out.append(f"    {k:16s} A {'n/a' if a is None else f'{a * 100:.1f}%':>6s}   "
+                           f"B {d['B_model_decision'] * 100:5.1f}%   C {d['C_after_validation'] * 100:5.1f}%")
     if s.get("break_rate_by_op"):
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():
@@ -346,7 +354,7 @@ def run_confirmation(args, exp, res, rep, model, cache, provenance, fam, progres
         print(f"CONFIRMATION INCOMPLETE ({why}): no verdicts. Rerun the same command to resume.")
         return base | {"ok": False, "incomplete": True, "stopped": why, "remaining": crep.remaining,
                        "errors": crep.errors}
-    verdicts = confirm(reg, hypotheses_for(args.experiment, conf_exp, cres, args.trials),
+    verdicts = confirm(reg, hypotheses_for(args.experiment, conf_exp, cres, args.trials, version=reg.rules_version),
                        served_confirm=crep.version_counts)
     if smoke:
         for v in verdicts:
@@ -382,7 +390,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True,
                     help="gemini:<id> | groq:<id> | openrouter:<id> | ollama:<tag> | mock:<name>")
-    ap.add_argument("--experiment", choices=["a", "r", "b", "d", "s", "m-checklist", "m-ratio", "m-validate",
+    ap.add_argument("--experiment", choices=["a", "r", "b", "d", "s", "m-checklist", "m-ratio",
                                                    "m-checklist+validate"], required=True,
                     help="a = language (arithmetic + loan rules), r = language, loan rules only, b = fairness, "
                          "d = decision boundaries (--scenarios = base applicants; 3 rules x 6 points x English + Devanagari Hindi), "

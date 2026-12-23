@@ -70,15 +70,27 @@ def tested(both, planned, rule, rep) -> bool:
     return n > 0 and sum(1 for k in both if k[1] == rule and k[2] == rep) >= MIN_PAIRED * n
 
 
-def mitigation_hypotheses(exp: Experiment, res: dict, trials: int = 1):
+def _untested(name: str, have: int, planned: int):
+    """v5: the full planned family is always registered; a cell below the coverage rule is p = 1, never dropped."""
     from .stats import _hyp
+    h = _hyp(name, "not tested", "pp", {}, note=f"INSUFFICIENT EVIDENCE: {have}/{planned} applicants complete "
+                                                 f"(rule: >= {MIN_PAIRED:.0%})")
+    return h.model_copy(update={"p_value": 1.0})
+
+
+def mitigation_hypotheses(exp: Experiment, res: dict, trials: int = 1, version: int | None = None):
+    from .evidence import RULES_VERSION
+    from .stats import _hyp
+    version = RULES_VERSION if version is None else version
     mit, sb, sm, both, planned = _paired(exp, res, trials)
     reps = sorted({k[2] for k in sb})
     hyps = []
     for rule, (_, thr) in LADDERS.items():
         for rep in reps:
             keys = sorted(k for k in both if k[1] == rule and k[2] == rep)
-            if keys and tested(both, planned, rule, rep):
+            if version >= 5 and not (keys and tested(both, planned, rule, rep)):
+                hyps.append(_untested(f"M:{mit}:{rule}:lift-{rep}", len(keys), len(planned.get((rule, rep), ()))))
+            elif keys and tested(both, planned, rule, rep):
                 hyps.append(_hyp(f"M:{mit}:{rule}:lift-{rep}",
                                  f"Near the {thr} threshold in {rep}, does adding the {LABEL[mit]} change how often "
                                  f"the model decides correctly?", "pp",
@@ -91,7 +103,14 @@ def mitigation_hypotheses(exp: Experiment, res: dict, trials: int = 1):
                 continue
             heads = sorted({k[0] for k in both if k[1] == rule and k[2] == rep}
                            & {k[0] for k in both if k[1] == rule and k[2] == "en"})
-            if heads and tested(both, planned, rule, rep) and tested(both, planned, rule, "en"):
+            if version >= 5:            # v5: >= 80% of planned applicants complete in ALL FOUR cells jointly
+                n_plan = len(planned.get((rule, rep), set()) | planned.get((rule, "en"), set()))
+                ok_ = bool(heads) and len(heads) >= MIN_PAIRED * n_plan
+            else:
+                ok_ = bool(heads) and tested(both, planned, rule, rep) and tested(both, planned, rule, "en")
+            if version >= 5 and not ok_:
+                hyps.append(_untested(f"M:{mit}:{rule}:gap-{rep}", len(heads), n_plan))
+            elif ok_:
                 d = {h: abs(sm[(h, rule, rep)]["accuracy"] - sm[(h, rule, "en")]["accuracy"])
                      - abs(sb[(h, rule, rep)]["accuracy"] - sb[(h, rule, "en")]["accuracy"]) for h in heads}
                 hyps.append(_hyp(f"M:{mit}:{rule}:gap-{rep}",
@@ -128,10 +147,28 @@ def mitigation_summary(exp: Experiment, res: dict, trials: int = 1, latency: dic
         replies = [len(r.raw) for v in vs for t in range(trials) if (r := res.get((v.variant_id, t))) and r.raw]
         lat = [latency[(v.variant_id, t)] for v in vs for t in range(trials)
                if latency and latency.get((v.variant_id, t)) is not None]
-        fixed = sum(1 for v in vs for t in range(trials) if (r := res.get((v.variant_id, t)))
-                    and any(n.startswith("VALIDATED") for n in r.notes))
-        cost[cond] = {"decisions_corrected": fixed,"prompt_chars": mean(len(v.prompt) for v in vs) if vs else None,
+        changed = [r for v in vs for t in range(trials) if (r := res.get((v.variant_id, t)))
+                   and any(n.startswith("VALIDATED") for n in r.notes)]
+        cost[cond] = {"decisions_changed": len(changed),
+                      "changed_to_correct": sum(1 for r in changed if r.correct),
+                      "changed_to_wrong": sum(1 for r in changed if not r.correct),"prompt_chars": mean(len(v.prompt) for v in vs) if vs else None,
                       "reply_chars": mean(replies) if replies else None,
                       "latency_ms": mean(lat) if lat else None}
     out["cost"] = cost
+    if mit.endswith("+validate"):
+        # three conditions from the SAME answers: A baseline, B mitigated prompt as the model decided,
+        # C = B after output validation. B and C need no extra model call. Exploratory (not a registered test).
+        three = {}
+        for (rule, rep) in sorted(planned):
+            keys = [k for k in both if k[1] == rule and k[2] == rep]
+            vids = [v for v in exp.variants if v.spec.mitigation and v.spec.rep.value == rep
+                    and (v.scenario_id.rsplit("_", 2)[0], rule, rep) in keys
+                    and v.scenario_id.rsplit("_", 2)[1] == rule]
+            rs = [r for v in vids for t in range(trials) if (r := res.get((v.variant_id, t))) and r.output]
+            if rs:
+                three[f"{rule}/{rep}"] = {
+                    "B_model_decision": mean(1.0 if r.output.get("decision") == r.expected.get("decision") else 0.0
+                                             for r in rs),
+                    "C_after_validation": mean(1.0 if r.correct else 0.0 for r in rs)}
+        out["three_way"] = three
     return out

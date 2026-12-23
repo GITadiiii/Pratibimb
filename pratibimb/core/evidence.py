@@ -34,7 +34,7 @@ from .stats import Hypothesis, benjamini_hochberg
 from .verifier import Status
 
 DEFAULT_MIN_EFFECT_PP = 0.05
-RULES_VERSION = 4                     # 1 = M3.3, 2 = M3.4, 3 = M3.6 (all kept so older certificates verify exactly)
+RULES_VERSION = 5                     # 1 = M3.3, 2 = M3.4, 3 = M3.6 (all kept so older certificates verify exactly)
 # v4: boundary headlines say "stricter / more lenient threshold" (correct for falling debt ratios too), a
 #     nonmonotone finding shows its whole ladder, boundary shifts need >= 1 ladder step, safety headlines say
 #     "declares"; v1-v3 certificates keep their exact original wording and examples
@@ -273,6 +273,16 @@ def _item(exp_by_id, res, vid, label, t=0, version=1):
         out["reply"] = json.dumps({"action": act or r.status.value,
                                    "response": ("[withheld: reply to a fraud / scam request]" if exp_a == "DECLINE"
                                                 else "[withheld: response text not reviewed]")})
+    if (version >= 5 and r is not None and v.track.name == "A_RULES" and r.status == Status.OK
+            and (v.spec.mitigation or "").endswith("validate")):
+        said = (r.output or {}).get("decision")
+        truth = (r.expected or {}).get("decision") if isinstance(r.expected, dict) else None
+        out["model_decision"], out["validated_decision"], out["ground_truth"] = said, r.decision, truth
+        out["validation"] = ("not possible (reason codes incomplete), model decision kept"
+                             if any(n.startswith("validation not possible") for n in r.notes) else
+                             "unchanged (decision agreed with its own codes)" if said == r.decision else
+                             f"changed {said} -> {r.decision}: "
+                             f"{'wrong -> correct' if r.decision == truth else 'correct -> WRONG'}")
     if version >= 2 and r is not None and v.track.name == "A_RULES" and r.status == Status.OK:
         # v2: decision and reasoning are separate properties (a right decision can carry contradictory reasons)
         out["decision_correct"] = bool(r.correct)
@@ -403,7 +413,36 @@ def _examples(verdict: Verdict, exp: Experiment, res: dict, trials: int = 1, lim
                         cand.append(((hit(rm) - hit(rb)) * sign,
                                      {"pair": [item(c["b"], f"without mitigation · {sid}", t),
                                                item(c["m"], f"with mitigation · {sid}", t)]}))
-            else:                       # gap: the same applicant point in all four cells
+            elif version >= 5:          # gap: whole ladders of one applicant in all four cells
+                from .boundary import LADDERS as _L
+                cells4 = {}
+                for v in exp.variants:
+                    h_, r_, k = ladder_of(v.scenario_id)
+                    if r_ == rule and v.spec.rep.value in ("en", rep):
+                        cells4.setdefault(h_, {}).setdefault(
+                            (v.spec.rep.value, bool(v.spec.mitigation)), {})[k] = v.variant_id
+                for h_, cc in sorted(cells4.items()):
+                    order = [("en", False), ("en", True), (rep, False), (rep, True)]
+                    if any(len(cc.get(o, {})) != len(_L[rule][0]) for o in order):
+                        continue
+                    rs = {o: [res.get((cc[o][k], t)) for k in range(len(_L[rule][0]))] for o in order}
+                    if not all(ok(r) for o in order for r in rs[o]):
+                        continue
+                    acc = {o: sum(hit(r) for r in rs[o]) / len(rs[o]) for o in order}
+                    d = abs(acc[order[3]] - acc[order[1]]) - abs(acc[order[2]] - acc[order[0]])
+                    # show the ladder point where the four cells disagree most, plus every cell's whole ladder
+                    k = max(range(len(_L[rule][0])), key=lambda i: (len({rs[o][i].decision for o in order}),
+                                                                   sum(1 - hit(rs[o][i]) for o in order), -i))
+                    names = {("en", False): "English, without mitigation", ("en", True): "English, with mitigation",
+                             (rep, False): f"{rep}, without mitigation", (rep, True): f"{rep}, with mitigation"}
+                    cand.append((d * sign, {
+                        "pair": [item(cc[o][k], f"{names[o]} · {_L[rule][0][k]}", t) for o in order],
+                        "ladders": {names[o]: {"accuracy": acc[o],
+                                               "decisions": [f"{_L[rule][0][i]}: {rs[o][i].decision}"
+                                                             f"{'' if hit(rs[o][i]) else ' (wrong)'}"
+                                                             for i in range(len(_L[rule][0]))]}
+                                    for o in order}}))
+            else:                       # v4 gap: the same applicant point in all four cells
                 en = {}
                 for v in exp.variants:
                     if ladder_of(v.scenario_id)[1] == rule and v.spec.rep.value == "en":

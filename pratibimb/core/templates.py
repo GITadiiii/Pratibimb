@@ -242,8 +242,10 @@ MITIGATIONS = {
         "ratio": "कर्ज़-आय अनुपात (मौजूदा मासिक कर्ज़ की किस्तें भाग मासिक आय): {ratio}%।",
     },
 }
-MITIGATION_NAMES = ("checklist", "ratio", "validate", "checklist+validate")
-# "validate" adds no prompt text: the decision is checked against the model's own reason codes after the answer
+MITIGATION_NAMES = ("checklist", "ratio", "checklist+validate")
+# "+validate" adds no prompt text: the decision is checked against the model's own reason codes after the answer.
+# Standalone "validate" is not offered: its two arms would be the same prompt; validation alone is measured from the
+# B/C three-way analysis of a "+validate" run (same raw answers, no extra calls).
 
 
 def _prompt_parts(name: str) -> list[str]:
@@ -259,7 +261,10 @@ def mitigation_lines(name: str, rep: Rep, profile) -> list[str]:
     for part in _prompt_parts(name):
         text = MITIGATIONS[rep][part]
         if part == "ratio":
-            r = round(profile.monthly_debt * 100 / profile.monthly_income, 1)
+            x = profile.monthly_debt * 100 / profile.monthly_income
+            r = round(x, 1)
+            if (r <= 40) != (x <= 40):       # never let rounding move a ratio across the 40% threshold
+                r = round(x, 4)
             text = text.format(ratio=int(r) if float(r).is_integer() else r)
         out.append(text)
     return out

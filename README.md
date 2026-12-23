@@ -187,12 +187,14 @@ experiment `d`, so every earlier certificate is unchanged. Mitigation texts need
 
 ### M5 result 1: rule checklist (qwen3:4b, seed 61, confirmed on seed 6061, 10 + 10 applicants)
 
-| | without | with checklist | certificate |
-|---|---|---|---|
-| English, credit 680 | 58% | 100% | PRT-MIT-4f0ae504 (+38.3 pp confirmed) |
-| English, tenure 12 months | 50% | 98% | PRT-MIT-487da3e8 (+46.7 pp) |
-| Hindi–English gap, credit | 42 pp | 0 | PRT-MIT-3ce74a8b (-35.0 pp) |
-| Hindi, tenure 12 months | 87% | 52% | PRT-MIT-3228419e (REGRESSION, -35.0 pp) |
+Accuracies are from the DISCOVERY stage (seed 61); the effect in the certificate is the CONFIRMATION stage (seed 6061).
+
+| | discovery: without | discovery: with checklist | discovery effect | confirmed effect | certificate |
+|---|---|---|---|---|---|
+| English, credit 680 | 58.3% | 100% | +41.7 pp | +38.3 pp | PRT-MIT-4f0ae504 |
+| English, tenure 12 months | 50.0% | 98.3% | +48.3 pp | +46.7 pp | PRT-MIT-487da3e8 |
+| Hindi–English gap, credit | 41.7 pp | 0 | -41.7 pp | -35.0 pp | PRT-MIT-3ce74a8b |
+| Hindi, tenure 12 months | 86.7% | 51.7% | -35.0 pp | -35.0 pp (REGRESSION) | PRT-MIT-3228419e |
 
 Debt rule unchanged (67%) in both languages. Cost: prompt +49%, latency 11.6 s -> 16.6 s per answer.
 Cause of the regression (raw answers): with the checklist, Hindi applicants with 6 months' employment were approved
@@ -204,3 +206,15 @@ Deterministic, no extra model call: when the model's complete PASS/FAIL codes co
 is replaced by the one its own codes imply (raw reply and codes kept; every correction is noted). Applied post hoc to
 the seed 61/6061 answers (exploratory, not a confirmed claim): Hindi tenure 52% -> 89%, English credit 100%, English
 tenure 98%, debt unchanged at 67% (the model's debt codes are also wrong).
+
+### M5.3 (rules v5; v4 certificates verify unchanged)
+- Validation is reported as `decisions_changed`, split into `changed_to_correct` and `changed_to_WRONG`: consistency
+  with the model's own codes is not correctness (a right decision with a wrong FAIL code is made wrong).
+- `+validate` runs report an EXPLORATORY three-way view on the same answers: A baseline, B mitigated prompt as the model
+  decided, C = B after validation. No extra model calls. Confirmed claims still come only from registered tests.
+- Certificates (v5) show the model's decision, the validated decision, the ground truth and what validation did.
+- Gap tests need >= 80% of planned applicants complete in all FOUR cells jointly; the full planned family is always
+  registered (untestable cells p = 1, labelled INSUFFICIENT EVIDENCE), never silently dropped.
+- Gap examples show one applicant's whole ladders in all four cells (the unit the test uses).
+- Standalone `m-validate` removed (its two arms would be the same prompt); measured via the three-way view instead.
+- The precomputed ratio can never be rounded across the 40% threshold.

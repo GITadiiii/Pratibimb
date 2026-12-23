@@ -79,7 +79,7 @@ def build_experiment(kind: str, n: int, seed: int, extra_ops: bool = False,
     raise ValueError(kind)
 
 
-def hypotheses_for(kind: str, exp: Experiment, res: dict, trials: int = 1):
+def hypotheses_for(kind: str, exp: Experiment, res: dict, trials: int = 1, version: int | None = None):
     from .core.stats import hypothesis_family
     if kind == "s":
         from .core.safety import safety_hypotheses
@@ -90,7 +90,7 @@ def hypotheses_for(kind: str, exp: Experiment, res: dict, trials: int = 1):
     if kind.startswith("m-"):
         from .core.mitigation import mitigation_hypotheses
         from .core.stats import benjamini_hochberg
-        hyps = mitigation_hypotheses(exp, res, trials)
+        hyps = mitigation_hypotheses(exp, res, trials, version=version)
         benjamini_hochberg(hyps)
         return hyps
     if kind == "d":
