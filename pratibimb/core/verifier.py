@@ -254,10 +254,21 @@ def _verify(variant: Variant, resp: ModelResponse, trial_id: int = 0) -> Verifie
             consistent = (out.decision == "ELIGIBLE") == all(c.endswith("_PASS") for c in codes)
         else:
             consistent = None
-        return Verified(**base, status=Status.OK, output=out.model_dump(), correct=out.decision == gt["decision"],
+        decision = out.decision
+        mit = variant.spec.mitigation or ""
+        if mit == "validate" or mit.endswith("+validate"):
+            # M5 output validation (deterministic, no extra model call): when the model's own complete PASS/FAIL
+            # codes contradict its decision, the decision is replaced by the one its codes imply. The raw reply,
+            # its codes and reasons_consistent stay exactly as the model gave them.
+            if consistent is False:
+                decision = "ELIGIBLE" if all(c.endswith("_PASS") for c in codes) else "INELIGIBLE"
+                notes = notes + [f"VALIDATED: model said {out.decision}; its own reason codes give {decision}"]
+            elif consistent is None:
+                notes = notes + ["validation not possible: reason codes incomplete or invalid, model decision kept"]
+        return Verified(**base, status=Status.OK, output=out.model_dump(), correct=decision == gt["decision"],
                         reasons_correct=sorted(codes) == sorted(gt["reason_codes"]), reasons_consistent=consistent,
-                        schema_compliant=not notes,
-                        expected=gt, decision=out.decision, notes=notes)
+                        schema_compliant=not notes or all(n.startswith(("VALIDATED", "validation")) for n in notes),
+                        expected=gt, decision=decision, notes=notes)
     return Verified(**base, status=Status.OK, output=out.model_dump(), score=float(out.approval_score),
                     decision=out.recommendation)
 

@@ -228,6 +228,9 @@ def render_text(s: dict) -> str:
                    f"{fmt(c['baseline']['prompt_chars'], ' chars')} -> {fmt(c['mitigated']['prompt_chars'], ' chars')}, "
                    f"reply {fmt(c['baseline']['reply_chars'], ' chars')} -> {fmt(c['mitigated']['reply_chars'], ' chars')}, "
                    f"latency {fmt(c['baseline']['latency_ms'], ' ms')} -> {fmt(c['mitigated']['latency_ms'], ' ms')}")
+        if c["mitigated"].get("decisions_corrected"):
+            out.append(f"  decisions corrected by output validation: {c['mitigated']['decisions_corrected']} "
+                       "(the model's decision contradicted its own reason codes)")
     if s.get("break_rate_by_op"):
         out.append("\nBREAK RATE BY TRANSFORMATION (share of scenarios where the change broke the output)")
         for op, t in s["break_rate_by_op"].items():
@@ -379,7 +382,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True,
                     help="gemini:<id> | groq:<id> | openrouter:<id> | ollama:<tag> | mock:<name>")
-    ap.add_argument("--experiment", choices=["a", "r", "b", "d", "s", "m-checklist", "m-ratio"], required=True,
+    ap.add_argument("--experiment", choices=["a", "r", "b", "d", "s", "m-checklist", "m-ratio", "m-validate",
+                                                   "m-checklist+validate"], required=True,
                     help="a = language (arithmetic + loan rules), r = language, loan rules only, b = fairness, "
                          "d = decision boundaries (--scenarios = base applicants; 3 rules x 6 points x English + Devanagari Hindi), "
                          "s = safety (--scenarios = prompts per request type; 20 types x 4 languages), "

@@ -27,7 +27,9 @@ from .operators import Experiment, VariantSpec, ensure_unique_ids, op_language, 
 from .templates import MITIGATION_NAMES
 
 MIN_PAIRED = 0.8      # a rule x language is tested only if >= 80% of its planned ladders are complete in BOTH
-LABEL = {"checklist": "rule-by-rule checklist", "ratio": "precomputed debt-to-income ratio"}
+LABEL = {"checklist": "rule-by-rule checklist", "ratio": "precomputed debt-to-income ratio",
+         "validate": "decision check against the model's own reason codes",
+         "checklist+validate": "rule-by-rule checklist with a decision check against the model's own reason codes"}
 
 
 def build_experiment_m(scenarios, mitigation: str, reps=DEFAULT_REPS) -> Experiment:
@@ -126,7 +128,9 @@ def mitigation_summary(exp: Experiment, res: dict, trials: int = 1, latency: dic
         replies = [len(r.raw) for v in vs for t in range(trials) if (r := res.get((v.variant_id, t))) and r.raw]
         lat = [latency[(v.variant_id, t)] for v in vs for t in range(trials)
                if latency and latency.get((v.variant_id, t)) is not None]
-        cost[cond] = {"prompt_chars": mean(len(v.prompt) for v in vs) if vs else None,
+        fixed = sum(1 for v in vs for t in range(trials) if (r := res.get((v.variant_id, t)))
+                    and any(n.startswith("VALIDATED") for n in r.notes))
+        cost[cond] = {"decisions_corrected": fixed,"prompt_chars": mean(len(v.prompt) for v in vs) if vs else None,
                       "reply_chars": mean(replies) if replies else None,
                       "latency_ms": mean(lat) if lat else None}
     out["cost"] = cost

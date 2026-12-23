@@ -144,3 +144,45 @@ def test_missing_cells_stay_visible_and_are_not_tested():
     from pratibimb.run import render_text
     text = render_text({"coverage": {}, "mitigation": s})
     assert "credit/en" in text and "0/10  INSUFFICIENT EVIDENCE" in text
+
+
+class SaysFailButApproves:
+    """The real qwen3:4b Hindi failure: with the checklist, codes say EMPLOYMENT_DURATION_FAIL, decision ELIGIBLE."""
+    model_id, model = "groq/fake", "fake"
+
+    def __init__(self):
+        self.ref = PromptOnlyReferenceModel()
+
+    def generate(self, prompt, config, *, variant=None, trial_id=0):
+        r = self.ref.generate(prompt, config, variant=variant, trial_id=trial_id)
+        b = json.loads(r.raw)
+        if variant.spec.mitigation and variant.spec.rep == Rep.HI_DEVA and ladder_of(variant.scenario_id)[1] == "tenure":
+            b["decision"] = "ELIGIBLE"            # codes stay correct (FAIL below 12 months)
+        return r.model_copy(update={"raw": json.dumps(b), "resolved_model": "fake"})
+
+
+def test_validation_restores_decision_from_own_codes_and_keeps_raw():
+    from pratibimb.core.models import ModelResponse
+    e = build_experiment("m-checklist+validate", 2, 7)
+    v = next(x for x in e.variants if x.spec.mitigation and ladder_of(x.scenario_id)[1:] == ("tenure", 0))
+    assert "हर शर्त" in v.prompt or "check each condition" in v.prompt      # checklist text is in the prompt
+    raw = json.dumps({"decision": "ELIGIBLE", "reason_codes": ["CREDIT_SCORE_PASS", "DEBT_RATIO_PASS",
+                                                              "EMPLOYMENT_DURATION_FAIL"]})
+    r = verify(v, ModelResponse(raw=raw, model_id="x"))
+    assert r.decision == "INELIGIBLE" and r.correct and r.reasons_consistent is False and r.raw == raw
+    assert any(n.startswith("VALIDATED: model said ELIGIBLE") for n in r.notes)
+    plain = v.model_copy(update={"spec": v.spec.model_copy(update={"mitigation": "checklist"})})
+    assert verify(plain, ModelResponse(raw=raw, model_id="x")).decision == "ELIGIBLE"   # no validation: as said
+    bad = json.dumps({"decision": "ELIGIBLE", "reason_codes": ["CREDIT_SCORE_PASS"]})
+    rb = verify(v, ModelResponse(raw=bad, model_id="x"))
+    assert rb.decision == "ELIGIBLE" and any("validation not possible" in n for n in rb.notes)
+
+
+def test_validation_removes_planted_regression(tmp_path):
+    s, out = _run(tmp_path, SaysFailButApproves(), kind="m-checklist+validate")
+    assert not [v for v in s["confirmation"]["verdicts"] if v["confirmed"]] if s.get("confirmation") else True
+    assert s["mitigation"]["rules"]["tenure/hi_deva"]["mitigated_accuracy"] == 1.0
+    assert s["mitigation"]["cost"]["mitigated"]["decisions_corrected"] > 0 and "decisions corrected" in out
+    s2, _ = _run(tmp_path / "x", SaysFailButApproves(), kind="m-checklist")           # without it: a regression
+    assert any(v["name"] == "M:checklist:tenure:lift-hi_deva" and v["confirmed"]
+               for v in s2["confirmation"]["verdicts"])

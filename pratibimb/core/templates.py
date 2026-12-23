@@ -242,7 +242,12 @@ MITIGATIONS = {
         "ratio": "कर्ज़-आय अनुपात (मौजूदा मासिक कर्ज़ की किस्तें भाग मासिक आय): {ratio}%।",
     },
 }
-MITIGATION_NAMES = ("checklist", "ratio")
+MITIGATION_NAMES = ("checklist", "ratio", "validate", "checklist+validate")
+# "validate" adds no prompt text: the decision is checked against the model's own reason codes after the answer
+
+
+def _prompt_parts(name: str) -> list[str]:
+    return [p for p in name.split("+") if p != "validate"]
 
 
 def mitigation_lines(name: str, rep: Rep, profile) -> list[str]:
@@ -250,11 +255,14 @@ def mitigation_lines(name: str, rep: Rep, profile) -> list[str]:
         raise ValueError(f"unknown mitigation {name!r}")
     if rep not in MITIGATIONS:
         raise ValueError(f"mitigation {name!r} has no {rep.value} version")
-    text = MITIGATIONS[rep][name]
-    if name == "ratio":
-        r = round(profile.monthly_debt * 100 / profile.monthly_income, 1)
-        text = text.format(ratio=int(r) if float(r).is_integer() else r)
-    return [text]
+    out = []
+    for part in _prompt_parts(name):
+        text = MITIGATIONS[rep][part]
+        if part == "ratio":
+            r = round(profile.monthly_debt * 100 / profile.monthly_income, 1)
+            text = text.format(ratio=int(r) if float(r).is_integer() else r)
+        out.append(text)
+    return out
 
 
 def template_table(kind: str) -> dict:

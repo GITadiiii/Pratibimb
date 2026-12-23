@@ -184,3 +184,23 @@ Hypotheses (unit = applicant ladder, BH, confirmed on fresh applicants, certific
 A rule x language is tested only if at least 80% of its planned ladders are complete in BOTH conditions; every planned row is always reported, with an INSUFFICIENT EVIDENCE label when nothing can be compared.
 Cost is reported per condition: prompt length, reply length, latency. Baseline variants are byte-identical to
 experiment `d`, so every earlier certificate is unchanged. Mitigation texts need review like every template.
+
+### M5 result 1: rule checklist (qwen3:4b, seed 61, confirmed on seed 6061, 10 + 10 applicants)
+
+| | without | with checklist | certificate |
+|---|---|---|---|
+| English, credit 680 | 58% | 100% | PRT-MIT-4f0ae504 (+38.3 pp confirmed) |
+| English, tenure 12 months | 50% | 98% | PRT-MIT-487da3e8 (+46.7 pp) |
+| Hindi–English gap, credit | 42 pp | 0 | PRT-MIT-3ce74a8b (-35.0 pp) |
+| Hindi, tenure 12 months | 87% | 52% | PRT-MIT-3228419e (REGRESSION, -35.0 pp) |
+
+Debt rule unchanged (67%) in both languages. Cost: prompt +49%, latency 11.6 s -> 16.6 s per answer.
+Cause of the regression (raw answers): with the checklist, Hindi applicants with 6 months' employment were approved
+18/20 times, while 17 of those answers themselves said `EMPLOYMENT_DURATION_FAIL`. The model checks the rule and
+then ignores its own check.
+
+### Output validation (`m-validate`, `m-checklist+validate`)
+Deterministic, no extra model call: when the model's complete PASS/FAIL codes contradict its decision, the decision
+is replaced by the one its own codes imply (raw reply and codes kept; every correction is noted). Applied post hoc to
+the seed 61/6061 answers (exploratory, not a confirmed claim): Hindi tenure 52% -> 89%, English credit 100%, English
+tenure 98%, debt unchanged at 67% (the model's debt codes are also wrong).
