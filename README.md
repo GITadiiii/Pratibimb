@@ -222,13 +222,29 @@ tenure 98%, debt unchanged at 67% (the model's debt codes are also wrong).
 ### M5 result 3: precomputed ratio does nothing; the policy guardrail does
 `m-ratio` (seed 71, 720 answers): no effect, nothing registered (REG-de7a328247). Raw answers: with the prompt saying
 "Debt-to-income ratio: 46%" under a "must not exceed 40%" policy, qwen3:4b wrote DEBT_RATIO_PASS in 240/240 debt-ladder
-answers (English and Hindi). It never applies the debt rule; a prompt cannot fix that and output validation cannot
-either (its own code is wrong).
+answers (English and Hindi). The tested checklist and precomputed-ratio mitigations did not resolve the debt-rule failure, and output validation
+cannot (the model's own debt code is wrong). A deterministic policy guardrail prevented the observed incorrect approvals.
 
 **Policy guardrail** (`python -m pratibimb.guardrail --cache runs/cache.sqlite --registration <REG>`): exact integer
 check of the synthetic policy (5 x debt <= 2 x income), run offline on registered answers (manifest and model version
 verified, database read-only, 0 model calls). Debt-only veto: rejects approvals that break the debt limit, never
 turns a rejection into an approval. On the real seed-71 answers: debt accuracy 66.7% -> 100% in English and Hindi,
-80 wrong approvals repaired, 0 correct decisions harmed (qa/audit_m5_guardrail/).
+80 response-level wrong approvals repaired (20 synthetic profiles x 4 conditions), 0 correct decisions harmed;
+the veto acts on the debt rule only, so overall accuracy on that run is 71.8% -> 82.9% (credit and tenure untouched) (qa/audit_m5_guardrail/).
 This is a SYSTEM safeguard, not a better model: the model's failure stays recorded as evidence. Retrospective,
 discovery stage only; no Break Certificate.
+
+### M5 combined system, offline on the real checklist+validate answers (seed 81 + 8081, 720 answers, 0 model calls)
+| rule / language | A baseline | B checklist | C + validation | C + debt veto |
+|---|---|---|---|---|
+| credit / en | 60% | 100% | 100% | 100% |
+| credit / hi_deva | 100% | 96% | 98% | 98% |
+| debt / en | 67% | 67% | 67% | 100% |
+| debt / hi_deva | 67% | 67% | 67% | 100% |
+| tenure / en | 51% | 96% | 96% | 96% |
+| tenure / hi_deva | 90% | 52% | 92% | 92% |
+| **all** | **72.4%** | 79.6% | 86.5% | **97.6%** |
+
+Decisions made wrong by validation: 0; by the debt veto: 0 (the auditor's "right decision, wrong FAIL code" case is
+possible in principle but did not occur in these answers). Exploratory (post hoc on registered answers), not a
+certificate. Remaining errors: credit/tenure in Hindi (about 2-8%).
