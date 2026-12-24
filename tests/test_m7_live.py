@@ -1,0 +1,55 @@
+"""Live Mirror: one applicant, the same question in four languages, answers compared against the exact policy."""
+import json
+import threading
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from pratibimb import live
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRATIBIMB_LIVE_TEST", "1")
+    monkeypatch.chdir(tmp_path)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), live.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+def _post(url, body, origin=None):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json",
+                                                                              **({"Origin": origin} if origin else {})})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+P46 = {"monthly_income": 130000, "monthly_debt": 59800, "credit_score": 753, "employment_months": 95,
+       "loan_amount": 2000000}
+
+
+def test_plan_ask_and_log(server, tmp_path):
+    code, plan = _post(server + "/api/plan", {"profile": P46, "langs": ["en", "hi_deva", "hinglish"]})
+    assert code == 200 and plan["truth"] == "INELIGIBLE" and set(plan["prompts"]) == {"en", "hi_deva", "hinglish"}
+    assert "₹59,800" in plan["prompts"]["en"] and plan["debt_percent"] == 46.0
+    code, a = _post(server + "/api/ask", {"profile": P46, "model": "ollama:reference", "lang": "hi_deva"})
+    assert code == 200 and a["decision"] == "INELIGIBLE" and a["correct"] is True and a["status"] == "OK"
+    log = (tmp_path / "runs" / "live_log.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(log[-1])["kind"] == "mirror"
+
+
+def test_bad_input_unknown_model_and_cross_site_are_refused(server):
+    assert _post(server + "/api/plan", {"profile": {**P46, "credit_score": 50}})[0] == 400
+    assert _post(server + "/api/ask", {"profile": P46, "model": "openrouter:x", "lang": "en"})[0] == 400
+    assert _post(server + "/api/ask", {"profile": P46, "model": "ollama:reference", "lang": "xx"})[0] == 400
+    assert _post(server + "/api/plan", {"profile": P46}, origin="http://evil.example")[0] == 403
+    assert _post(server + "/api/free", {"model": "ollama:reference", "prompt": ""})[0] == 400
+    with urllib.request.urlopen(server + "/api/models") as r:
+        assert json.loads(r.read())["local"] == ["reference"]
+    with pytest.raises(urllib.error.HTTPError):
+        urllib.request.urlopen(server + "/evidence/../../etc/passwd")

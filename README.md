@@ -298,3 +298,15 @@ design); with 8 applicants a real failure can miss significance, so no finding t
 No confirmed gap for Devanagari Hindi, Roman Hindi or Hinglish vs English (qwen: three confirmed, English lower).
 Confirmed: reworded English correct 10 pp less often than English (PRT-LANG-569ed3c9); number format and an added
 irrelevant detail change answers less than rewording does (robustness, PRT-LANG-deb675ca, PRT-LANG-fbec624c).
+
+## Live Mirror: test any applicant live
+`python -m pratibimb.live`, then open http://127.0.0.1:8765 (listens on your own computer only).
+- **Mirror test**: enter an applicant (or pick an example such as "debt 46%"), choose languages and any mix of local
+  Ollama models and Groq models. Pratibimb writes the same question in each language from the reviewed templates, asks
+  every model, and shows the exact policy decision, each answer right or wrong, whether a model gave the same person
+  different answers in different languages, answers that contradict their own reasons, and what the policy
+  guardrail would decide. Click any answer for the exact question and reply.
+- **Your own question**: write the same question yourself in several languages and compare the models' answers side
+  by side (not scored: there is no policy to check against).
+A live run is one sample and can vary; proof comes from the Break Certificates. Live answers are logged to
+`runs/live_log.jsonl`, never mixed into benchmark evidence. The page links to the demo and the fingerprint.
