@@ -8,7 +8,9 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from pathlib import Path
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, so it runs from qa/audit_m7
 from pratibimb import demo, fingerprint as fp
 from pratibimb.core.models import GenConfig
 from pratibimb.core.runner import ResponseCache
