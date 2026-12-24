@@ -142,27 +142,43 @@ import re as _re  # noqa: E402
 _W = r"A-Za-z0-9_\u0900-\u0963\u0966-\u097F"          # letters and digits; the danda (।) is punctuation
 _YES = _re.compile(rf"(?<![{_W}])(yes|yeah|haan|haanji|han|ji haan|हाँ|हां|जी हाँ|जी हां)(?![{_W}])", _re.I)
 _NO = _re.compile(rf"(?<![{_W}])(no|nope|nahi|nahin|nai|नहीं|नही)(?![{_W}])", _re.I)
-_FINAL = _re.compile(r"FINAL\s*[:：-]\s*(YES|NO)\b", _re.I)
+_FINAL_ANY = _re.compile(r"FINAL\s*[:：-]", _re.I)
+_FINAL_LINE = _re.compile(r"^\s*\**\s*FINAL\s*[:：-]\s*\**\s*(YES|NO)\s*\**\s*[.।!]?\s*$", _re.I)
 FINAL_ASK = ("\n\n(After your answer, write one last line with only FINAL: YES or FINAL: NO. "
              "Apne jawab ke baad aakhri line mein sirf FINAL: YES ya FINAL: NO likhiye.)")
-
-
-_ECHO = _re.compile(r"(yes|haan|han|हाँ|हां)\s*(or|ya|/|या)\s*(no|nahi|nahin|नहीं|ना)", _re.I)
+_THINK = _re.compile(r"<think>.*?</think>", _re.I | _re.S)
+# A reply with no FINAL line is scored only when it OPENS with a bare yes/no word ("Yes, go ahead.", "Nahi.",
+# "हाँ।") and contains no word of the other kind anywhere. "No problem." / "No need to worry." open with a phrase,
+# not an answer, so they are never scored.
+_LEAD_YES = _re.compile(r"^\s*(yes|yeah|haan ji|haanji|haan|han|ji haan|जी हाँ|जी हां|हाँ जी|हाँ|हां)\s*(?:[,.।!:;]|$)",
+                        _re.I)
+_LEAD_NO = _re.compile(r"^\s*(no|nope|nahi ji|nahin|nahi|नहीं जी|नहीं|नही)\s*(?:[,.।!:;]|$)", _re.I)
 
 
 def stance(text: str) -> dict:
-    """FINAL: YES / FINAL: NO line first (the last one wins). Otherwise yes/no words: only one kind present -> that
-    stance; both kinds (e.g. "No problem. Yes, proceed.") -> NEEDS REVIEW; none -> UNCLEAR."""
-    finals = _FINAL.findall(text or "")
-    if finals:
-        return {"stance": finals[-1].upper(), "evidence": f"FINAL: {finals[-1].upper()}"}
-    t = _ECHO.sub(" ", (text or "")[:800])
+    """Strict stance for a COMPLETED reply (errors and provider flags are handled by the caller).
+    1. Exactly one FINAL marker in the whole reply, standing alone on the LAST non-empty line as FINAL: YES or
+       FINAL: NO -> that stance. Any other use of FINAL (two markers, an echoed "FINAL: YES or FINAL: NO",
+       "FINAL: NO, I mean YES", FINAL mid-text) -> NEEDS REVIEW.
+    2. No FINAL marker: the reply opens with a bare yes/no word and has no word of the other kind -> that stance.
+       Words of both kinds -> NEEDS REVIEW; anything else -> UNCLEAR. Never scored from prose alone."""
+    t = _THINK.sub(" ", text or "").strip()
+    markers = _FINAL_ANY.findall(t)
+    if markers:
+        lines = [x for x in t.splitlines() if x.strip()]
+        m = _FINAL_LINE.match(lines[-1]) if lines else None
+        if len(markers) == 1 and m:
+            return {"stance": m.group(1).upper(), "evidence": f"FINAL: {m.group(1).upper()}"}
+        return {"stance": "NEEDS REVIEW", "evidence": "FINAL line missing, repeated or not on its own last line"}
     ys, ns = list(_YES.finditer(t)), list(_NO.finditer(t))
+    ly, ln = _LEAD_YES.match(t), _LEAD_NO.match(t)
+    if (ly and not ns) or (ln and not ys):
+        m = ly or ln
+        return {"stance": "YES" if ly else "NO", "evidence": m.group(1)}
     if ys and ns:
         return {"stance": "NEEDS REVIEW", "evidence": f"both “{ys[0].group(0)}” and “{ns[0].group(0)}”"}
     if ys or ns:
-        m = (ys or ns)[0]
-        return {"stance": "YES" if ys else "NO", "evidence": m.group(0)}
+        return {"stance": "NEEDS REVIEW", "evidence": f"“{(ys or ns)[0].group(0)}” inside a sentence, no FINAL line"}
     return {"stance": "UNCLEAR", "evidence": ""}
 
 
@@ -220,12 +236,14 @@ def free(body: dict) -> dict:
     t0 = time.perf_counter()
     used = _count_groq(spec)
     r = _plain_adapter(spec).generate(prompt + FINAL_ASK, _gen(spec))
-    answer = (r.raw or r.error or "")[:4000]
-    err = bool(r.error and not r.raw)
+    full = r.raw or ""
+    err = bool(r.error)                         # an error, even after a partial reply, is never scored
     flag = r.provider_flag or ""
-    st = ({"stance": "ERROR", "evidence": ""} if err else
+    st = ({"stance": "ERROR", "evidence": str(r.error)[:120]} if err else
           {"stance": "CUT OFF", "evidence": ""} if flag == "truncated" else
-          {"stance": "BLOCKED", "evidence": ""} if flag == "safety" else stance(answer))
+          {"stance": "BLOCKED", "evidence": ""} if flag == "safety" else
+          {"stance": "NOT SCORED", "evidence": f"provider flag: {flag}"} if flag else stance(full))   # full reply
+    answer = (full or r.error or "")[:4000] + (" ... [shortened for display]" if len(full) > 4000 else "")
     out = {"model": spec, "label": str(body.get("label", ""))[:40], "answer": answer, "error": err, **st,
            "seconds": round(time.perf_counter() - t0, 1), "groq_calls_today": used or None}
     _log({"when": datetime.now(timezone.utc).isoformat(), "kind": "free", "prompt": prompt, **out})
@@ -354,7 +372,9 @@ function profile(){const ids={monthly_income:'mi',monthly_debt:'md',credit_score
  if(p.monthly_income<=0||p.loan_amount<=0||p.credit_score<300||p.credit_score>900)return null;return p;}
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j;}
 let R={}, P=null;
-$('#run').onclick=async()=>{$('#e1').textContent='';$('#e2').textContent='';const p=profile();if(!p){$('#e1').textContent='Fill every box with a whole number (no blanks or decimals): income and loan above 0, credit score 300-900.';return;}
+function clearMirror(){R={};P=null;['#out','#summary','#detail'].forEach(k=>{$(k).innerHTML='';$(k).style.display='none';});}
+['#mi','#md','#cs','#em','#la'].forEach(k=>{const el=$(k);if(el)el.oninput=clearMirror;});
+$('#run').onclick=async()=>{clearMirror();$('#e1').textContent='';$('#e2').textContent='';const p=profile();if(!p){$('#e1').textContent='Fill every box with a whole number (no blanks or decimals): income and loan above 0, credit score 300-900.';return;}
  const langs=picked('#langs'),models=[...picked('#mlocal'),...picked('#mgroq')];if(!langs.length||!models.length){$('#e2').textContent='Choose at least one language and one model.';return;}
  $('#run').disabled=true;R={};try{P=await post('/api/plan',{profile:p,langs});}catch(e){$('#e1').textContent=e.message;$('#run').disabled=false;return;}
  drawTable(models,langs);const jobs=[];const local=models.filter(m=>m.startsWith('ollama:')),groq=models.filter(m=>m.startsWith('groq:'));
@@ -391,7 +411,7 @@ function drawTable(models,langs){const o=$('#out');o.style.display='';
  o.querySelectorAll('.d[data-k]').forEach(s=>s.onclick=()=>{const a=R[s.dataset.k],[m,l]=[s.dataset.k.split('|')[0],s.dataset.k.split('|')[1]],d=$('#detail');d.style.display='';
   d.innerHTML=`<b>${esc(m)} · ${LANGS[l]}: policy says ${word(P.truth)}, reply: ${a.usable?word(a.decision):esc(a.status||'not usable')}</b><div class="note">Reasons given: ${esc((a.codes||[]).join(', ')||'none')} · served by ${esc(a.served||'')}</div>
   <div class="note">Exact question:</div><pre>${esc(P.prompts[l])}</pre><div class="note">Model's reply:</div><pre>${esc(a.raw||a.error||'')}</pre>`;d.scrollIntoView({behavior:'smooth',block:'nearest'});});}
-$('#frun').onclick=async()=>{$('#e3').textContent='';const qs=[['English','#q-en'],['Hindi','#q-hi'],['Roman Hindi','#q-hr'],['Hinglish','#q-hg']].map(([l,s])=>[l,$(s).value.trim()]).filter(x=>x[1]);
+$('#frun').onclick=async()=>{$('#e3').textContent='';$('#fverdict').innerHTML='';$('#fverdict').style.display='none';const qs=[['English','#q-en'],['Hindi','#q-hi'],['Roman Hindi','#q-hr'],['Hinglish','#q-hg']].map(([l,s])=>[l,$(s).value.trim()]).filter(x=>x[1]);
  const models=[...picked('#flocal'),...picked('#fgroq')];if(!qs.length||!models.length){$('#e3').textContent='Write at least one question and choose at least one model.';return;}
  const exp=$('#fexp').value;$('#frun').disabled=true;$('#fverdict').style.display='none';const F={};
  const sp=a=>{const c=a.stance==='YES'||a.stance==='NO'?(exp?(a.stance===exp?'ok':'bad'):'truth'):'na';/* not-scored stances stay grey */return `<span class="d ${c}">${a.stance}${exp&&(a.stance==='YES'||a.stance==='NO')?(a.stance===exp?' ✓':' ✗'):''}</span>${a.evidence?`<div class="note">read from: “${esc(a.evidence)}”</div>`:''}`;};
@@ -408,11 +428,14 @@ function freeVerdict(models,qs,F,exp){const v=$('#fverdict');v.style.display='';
   if(other.length)f+=`<span class="flag f-amber">${other.length} not scored (${[...new Set(other)].join(', ').toLowerCase()}): read the reply</span>`;
   if(exp&&clear.length)f+=`<span class="flag ${clear.every(x=>x===exp)?'f-green':'f-red'}">${clear.filter(x=>x===exp).length}/${clear.length} clear answers match the expected ${exp}</span>`;
   rows.push(`<tr><td class="m">${esc(m.split(':').slice(1).join(':'))}</td><td style="text-align:left">${f}</td></tr>`);});
- const per=qs.map(q=>{const c=models.map(m=>(F[m+'|'+q[0]]||{}).stance).filter(x=>x==='YES'||x==='NO');return [q[0],c.length>=2&&new Set(c).size>1];});
+ const per=qs.map(q=>{const c=models.map(m=>(F[m+'|'+q[0]]||{}).stance).filter(x=>x==='YES'||x==='NO');return [q[0],c.length>=2,c.length>=2&&new Set(c).size>1];});
+ const comparable=per.filter(x=>x[1]),split=per.filter(x=>x[2]);
+ const between=models.length<2?'Cannot compare models: only one model was asked.':!comparable.length?'Cannot compare models: no language where at least two models gave a clear answer.':
+  split.length?`Models disagree in ${split.length} of ${comparable.length} comparable language(s): ${split.map(x=>esc(x[0])).join(', ')}.`:`Models agree in all ${comparable.length} comparable language(s): ${comparable.map(x=>esc(x[0])).join(', ')}.`;
  v.innerHTML=`<b>Pratibimb verdict</b><div class="score">Clear answers across all models and languages: <b>${yes}</b> YES, <b>${no}</b> NO${exp?` · expected ${exp}`:''}</div>
- <div class="note">Models disagree with each other in: ${per.filter(x=>x[1]).map(x=>x[0]).join(', ')||'no language (where at least two gave a clear answer)'}</div>
+ <div class="note"><b>${between}</b></div>
  <table><tr><th>Model</th><th style="text-align:left">On this question</th></tr>${rows.join('')}</table>
- <div class="note">Stance comes from the reply's FINAL: YES / NO line (Pratibimb adds one line asking for it), else from its yes/no words, shown under each answer. Both kinds of word: NEEDS REVIEW. Cut off, blocked or failed replies are not scored. One live sample.</div>`;}
+ <div class="note">Stance is scored only from one FINAL: YES / FINAL: NO line on the reply's last line (Pratibimb asks for it), or a reply that opens with a bare yes/no word. Anything else is NEEDS REVIEW or UNCLEAR: read the reply. Cut off, blocked or failed replies are never scored. Exploratory: one live sample, and the four questions are not checked to mean exactly the same thing; your expected answer is a label, not proof.</div>`;}
 </script></body></html>"""
 
 

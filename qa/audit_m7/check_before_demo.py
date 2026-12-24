@@ -81,6 +81,12 @@ def check(cache, certs):
                     if len(raw or "")>700:long+=1
                     seen.add(vid)
                 missing=len(set(expected)-seen)
+                from pratibimb.core.runner import ResponseCache as _RC
+                _rc = _RC(snapshot)
+                try:
+                    issues.extend(f"{rid}: {x}" for x in demo.table_problems(_rc, rid))
+                finally:
+                    _rc.db.close()
                 print(f"{rid}: {len(seen)} variant IDs, {missing} missing, {bad} ambiguous/flagged, {long} shortened.")
                 if missing or bad: issues.append(f"{rid}: do not trust automatically selected cells. Inspect exact replay instead.")
                 if long: print("NOTE: treat long demo replies as previews, not full transcripts.")

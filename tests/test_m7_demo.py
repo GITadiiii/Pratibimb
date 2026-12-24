@@ -47,5 +47,5 @@ def test_demo_never_borrows_another_models_answers(tmp_path, monkeypatch):
     db.commit()
     db.close()
     data = build_demo(tmp_path / "c.sqlite", tmp_path / "ev" / "certificates")
-    pts = [p for h in data["fixes"]["cells"].values() for r in h.values() for p in r]
-    assert all(c.get("decision") is None for p in pts for rep in p["cols"].values() for c in rep.values())
+    assert data["fixes"] is None and any("manifest" in " ".join(w["problems"]) for w in data["withheld"])
+    assert "table withheld" in render(data, "x")

@@ -126,6 +126,19 @@ def load_registrations(cache: Path) -> list[dict]:
     return out
 
 
+def page_matches(json_path: Path) -> bool:
+    """The proof page is linked only if it is EXACTLY the rendering of its (verified) JSON; a swapped, edited or
+    older page is never linked (the JSON and its offline replay command are shown instead)."""
+    from .core.evidence import render_html
+    page = Path(json_path).with_suffix(".html")
+    try:
+        c = json.loads(Path(json_path).read_text(encoding="utf-8"))
+        return page.is_file() and page.read_text(encoding="utf-8").replace("\r\n", "\n") == \
+            render_html(c).replace("\r\n", "\n")
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def load_certificates(folder: Path, snapshot: Path | None) -> tuple[dict, list[dict]]:
     """{certificate_id: cert} for certificates that pass every check (offline replay when a snapshot is given)."""
     from .replay import verify_offline
@@ -148,7 +161,7 @@ def load_certificates(folder: Path, snapshot: Path | None) -> tuple[dict, list[d
                 if problems:
                     raise ValueError("offline replay failed: " + "; ".join(problems)[:160])
             c["_replay_verified"] = snapshot is not None
-            c["_html"] = p.with_suffix(".html").is_file()
+            c["_html"] = page_matches(p)
             ok[c["certificate_id"]] = c
         except Exception as exc:          # noqa: BLE001
             rejected.append({"certificate_id": p.stem, "file": p.name, "reason": f"{str(exc)[:200]}"})
@@ -332,7 +345,7 @@ def render_html(fp: dict, cert_href: str = "../evidence/certificates") -> str:
                 fs = []
                 for f in t["findings"]:
                     link = (f"<a href='{e(cert_href)}/{e(f['certificate_id'])}.html'>{e(f['certificate_id'])}</a>"
-                            if f["html"] else f"<b>{e(f['certificate_id'])}</b> <span class='meta'>(page missing)</span>")
+                            if f["html"] else f"<b>{e(f['certificate_id'])}</b> <span class='meta'>(proof page missing or not matching its verified JSON: use the replay command)</span>")
                     ver = ("<span class='pill ok'>replay verified</span>" if f["replay_verified"] else
                            "<span class='pill warn'>replay not checked</span>")
                     fs.append(f"<div class='f'><span class='pill {cls_css.get(f['class'], 'none')}'>"

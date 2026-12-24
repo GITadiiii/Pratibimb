@@ -62,8 +62,34 @@ def _answers(db, reg: dict, variants) -> dict:
                               reg["provenance"])
         row = db.execute("SELECT raw, resolved_model, error, provider_flag FROM responses WHERE key=?",
                          (k,)).fetchone()
-        if row and row[0] and not row[2] and not row[3] and (row[1] in reg["served_set"] or not reg["served_set"]):
+        if row and row[0] and not row[2] and not row[3] and row[1] in reg["served_set"]:
             out[v.variant_id] = row[0]
+    return out
+
+
+def table_problems(cache, rid: str) -> list[str]:
+    """Is this registered run safe to show as an example table? The prompts must regenerate to the registered
+    dataset, it must have one trial and exactly one served model version, and EVERY saved discovery answer must
+    still hash to the registered discovery manifest (so an edited reply withholds the table, even for a run that
+    produced no certificate). Empty list = safe."""
+    from .core.evidence import Registration, experiment_hash
+    from .core.models import GenConfig
+    try:
+        reg = Registration.model_validate_json(cache.load_registration(rid))
+        exp = build_experiment(reg.experiment, reg.scenarios, reg.discovery_seed)
+    except Exception as exc:  # noqa: BLE001
+        return [f"registration unreadable ({type(exc).__name__})"]
+    out = []
+    if experiment_hash(exp) != reg.dataset_hash:
+        out.append("prompts differ from the registered design")
+    if reg.trials != 1:
+        out.append("more than one trial (the table shows trial 0 only)")
+    if len(reg.served_models) != 1:
+        out.append("missing or mixed served model versions")
+    gen = GenConfig(temperature=reg.config["temperature"], max_tokens=reg.config["max_tokens"])
+    if not reg.discovery_manifest or cache.manifest(exp, reg.config["model_id"], gen, reg.trials, reg.namespace,
+                                                    reg.request_fingerprint, reg.provenance) != reg.discovery_manifest:
+        out.append("saved answers no longer match the registered discovery manifest")
     return out
 
 
@@ -82,12 +108,24 @@ def boundary_data(db, regs: list[dict]) -> dict | None:
     d = [r for r in regs if r["experiment"] == "d"]
     if not d:
         return None
-    key = max({(r["seed"], r["n"]) for r in d}, key=lambda k: sum(1 for r in d if (r["seed"], r["n"]) == k))
-    runs = [r for r in d if (r["seed"], r["n"]) == key]
+    def distinct(k):        # distinct (model, served version) pairs on this design, then the larger design
+        return (len({(r["model"], tuple(r["served"])) for r in d if (r["seed"], r["n"]) == k}), k[1])
+    key = max({(r["seed"], r["n"]) for r in d}, key=distinct)
+    runs, seen = [], set()
+    for r in reversed([r for r in d if (r["seed"], r["n"]) == key]):     # newest run per model version
+        if (r["model"], tuple(r["served"])) not in seen:
+            seen.add((r["model"], tuple(r["served"])))
+            runs.append(r)
+    runs.reverse()
+    tags = [r["model"] for r in runs]
+
+    def ver(r):
+        return ", ".join(x.split("@sha256:")[-1][:12] for x in r["served"])
+    models = [{"key": r["rid"], "label": r["model"].split(":", 1)[1] + (f" ({ver(r)})" if tags.count(r["model"]) > 1
+                                                                       else ""),
+               "model": r["model"], "version": ver(r), "rid": r["rid"]} for r in runs]
     exp = build_experiment("d", key[1], key[0])
-    models = [{"key": r["model"], "label": r["model"].split(":", 1)[1], "version": ", ".join(
-        s.split("@sha256:")[-1][:12] for s in r["served"]), "rid": r["rid"]} for r in runs]
-    raws = {r["model"]: _answers(db, r, exp.variants) for r in runs}
+    raws = {r["rid"]: _answers(db, r, exp.variants) for r in runs}
     cells: dict = {}
     for v in exp.variants:
         head, rule, k = ladder_of(v.scenario_id)
@@ -100,7 +138,7 @@ def boundary_data(db, regs: list[dict]) -> dict | None:
         pt["prompt"][rep] = v.prompt
         for m in models:
             raw = raws[m["key"]].get(v.variant_id)
-            r = verify(v, ModelResponse(raw=raw, model_id=m["key"])) if raw is not None else None
+            r = verify(v, ModelResponse(raw=raw, model_id=m["model"])) if raw is not None else None
             pt["ans"].setdefault(m["key"], {})[rep] = {
                 "decision": r.decision if r is not None and r.status.value == "OK" else None,
                 "status": r.status.value if r is not None else "EVIDENCE UNAVAILABLE", "codes": _codes(r),
@@ -113,6 +151,8 @@ def boundary_data(db, regs: list[dict]) -> dict | None:
         if rule == "credit" and k == len(LADDERS["credit"][0]) - 1 and v.spec.rep.value == "en":
             profiles[h] = v.scenario["profile"]
     other = [{"model": r["model"], "seed": r["seed"], "n": r["n"], "rid": r["rid"]} for r in d if r not in runs]
+    if not models:
+        return None
     return {"seed": key[0], "n": key[1], "models": models, "other_designs": other,
             "applicants": [{"id": h, "label": f"Applicant {i + 1}", "profile": profiles.get(h)}
                            for i, h in enumerate(heads)],
@@ -159,19 +199,13 @@ def fixes_data(db, regs: list[dict]) -> dict | None:
                       for h in heads}}
 
 
-def verified_findings(cache: Path, folder: Path) -> tuple[list[dict], list[dict], list[dict]]:
-    """Confirmed findings that pass the fingerprint's checks: registered, expected, integrity AND offline replay.
-    Returns (findings, not_counted, unregistered_runs)."""
-    import tempfile
-
+def verified_findings(snap: Path, folder: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    """Confirmed findings that pass the fingerprint's checks: registered, expected, integrity AND offline replay,
+    all against ONE frozen snapshot. Returns (findings, not_counted, unregistered_runs)."""
     from . import fingerprint as fp
-    regs = fp.load_registrations(Path(cache))
-    with tempfile.TemporaryDirectory(prefix="prt-demo-", ignore_cleanup_errors=True) as tmp:
-        snap = fp._snapshot(Path(cache), Path(tmp))
-        certs, rejected = fp.load_certificates(Path(folder), snap)
-        import gc
-        gc.collect()
-    board = fp.build(regs, certs, rejected, fp.unregistered_runs(Path(cache), regs))
+    regs = fp.load_registrations(Path(snap))
+    certs, rejected = fp.load_certificates(Path(folder), Path(snap))
+    board = fp.build(regs, certs, rejected, fp.unregistered_runs(Path(snap), regs))
     out = []
     for model, dims in board["models"].items():
         for cell in dims.values():
@@ -332,6 +366,13 @@ def _notes(data: dict) -> str:
     for u in data.get("pending_runs", []):
         items.append(f"{e(u['model'])} · {e(u['namespace'])}: {u['answers']} answers saved, not registered yet "
                      f"(pilot or still running): not evidence, not in this comparison.")
+    for w in data.get("withheld", []):
+        items.append(f"{e(w['model'])} ({e(w['experiment'])}, {e(w['rid'])}): table withheld: "
+                     f"{e('; '.join(w['problems']))}. Not a pass and not a failure: not shown.")
+    for c in data.get("certificates", []):
+        if not c["html"]:
+            items.append(f"Certificate {e(c['id'])}: proof page missing or not matching its verified JSON; use its "
+                         f"JSON and replay command.")
     for r in data.get("not_counted", []):
         items.append(f"Certificate {e(r['certificate_id'])} not shown: {e(r['reason'])}")
     if not items:
@@ -349,9 +390,21 @@ def render(data: dict, cert_href: str) -> str:
         + (f"<a href='{e(cert_href)}/{e(c['html'])}'>Open certificate {e(c['id'])}</a>" if c["html"] else
            f"<b>{e(c['id'])}</b>")
         + f"<div class='note'>Re-check it yourself: <code>{e(c['replay'] or '')}</code></div></div>" for c in certs)
-    fails = sum(c["class"] in ("failure", "difference") for c in certs)
-    fixed = sum(c["class"] == "improvement" for c in certs)
-    broke = sum(c["class"] == "regression" for c in certs)
+    n = {k: sum(c["class"] == k for c in certs) for k in ("failure", "difference", "improvement", "regression",
+                                                            "control")}
+    ev = data.get("evidence", "verified")
+    if ev != "verified":
+        why = ("the certificate folder was not found" if ev == "missing" else
+               "no certificate passed integrity and offline replay")
+        big = (f"<div class='big'><div style='grid-column:1/-1'><b>Evidence unavailable</b>No verified findings are "
+               f"shown because {why}. This is NOT a result of zero failures.</div></div>")
+    else:
+        big = (f"<div class='big'><div><b>{n['failure']}</b>decision-rule failures confirmed on fresh applicants"
+               f"</div><div><b>{n['difference']}</b>language differences confirmed (not all are Hindi doing worse)"
+               f"</div><div><b>{n['improvement']} / {n['regression']}</b>fix effects confirmed: helped / made "
+               f"something worse</div><div><b>{n['control']}</b>robustness controls confirmed (the model stayed "
+               f"stable)</div></div><p class='note'>{len(certs)} confirmed findings in total. They can share "
+               f"observations, so they are not {len(certs)} independent bugs.</p>")
     b, f = data["boundary"], data["fixes"]
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     models = ", ".join(m["label"] for m in b["models"]) if b else ""
@@ -362,15 +415,13 @@ def render(data: dict, cert_href: str) -> str:
 <p class="lead">The same loan applicant, asked about in English and in Hindi. The facts never change, so a reliable AI
 should give the same, correct answer every time. Every answer on this page is a real, saved reply from the model,
 unedited; the policy column is computed exactly from the bank's rules. Synthetic applicants, fictional policy.</p>
-<div class="big"><div><b>{fails}</b>failures confirmed on fresh applicants (rules ignored, language gaps)</div>
-<div><b>{fixed} / {broke}</b>fix effects confirmed: helped / made something worse</div><div><b>{len(b['models']) if b else 0}</b>AI models,
-same applicants ({e(models)})</div></div></header><main>
+{big}<p class="note">{len(b['models']) if b else 0} AI model(s) on the same applicants: {e(models) or 'none verified'}.</p></header><main>
 {_notes(data)}<section><h2>1. The failure</h2><p class="sub">Pick an applicant and a rule. Each row moves the applicant's number across
 the policy's limit. Red is a wrong decision. Click any answer to read the exact question and the model's reply.</p>
 <div class="bar"><select id="b-app"></select><span id="b-rules"></span></div>
 <table id="b-table"></table><div class="key"><span id="b-score"></span></div><div class="panel" id="b-detail"></div>
 </section>
-<section><h2>2. Testing a fix ({e(f['model']) if f else 'not run'})</h2><p class="sub">The same view while fixes are added
+<section><h2>2. Testing a fix ({e(f['model']) if f else 'not available: see "Not in this comparison"'})</h2><p class="sub">The same view while fixes are added
 one by one. A fix can repair one language and break another: Pratibimb tests every fix in every language before
 trusting it. The guardrail only blocks approvals that break the debt limit; it never approves anyone.</p>
 <div class="bar"><select id="f-app"></select><span id="f-rules"></span><span id="f-lang"></span></div>
@@ -378,7 +429,7 @@ trusting it. The guardrail only blocks approvals that break the debt limit; it n
 </section>
 <section><h2>3. The evidence</h2><p class="sub">Every claim above is backed by a Break Certificate: found in one set of
 applicants, registered in advance, then repeated on fresh applicants. Anyone can replay it offline from the saved
-answers.</p><div class="cards">{card}</div></section>
+answers.</p><div class="cards">{card or "<p><b>Evidence unavailable.</b> No certificate passed integrity and offline replay here; nothing is claimed.</p>"}</div></section>
 <p class="note">Every finding shown passed its integrity check and offline replay against the experiment database.
 Built from saved answers only (no live model calls). Results are for these synthetic scenarios and these
 model versions; they do not show that every model fails.</p></main>
@@ -386,15 +437,36 @@ model versions; they do not show that every model fails.</p></main>
 
 
 def build_demo(cache: Path, certs_dir: Path) -> dict:
-    db = sqlite3.connect(Path(cache).resolve().as_uri() + "?mode=ro", uri=True)
-    try:
-        regs = _registrations(db)
-        data = {"boundary": boundary_data(db, regs), "fixes": fixes_data(db, regs),
-                "rules": RULE_TITLE, "short": RULE_SHORT, "lang": LANG}
-    finally:
-        db.close()
-    found, not_counted, pending = verified_findings(Path(cache), Path(certs_dir))
-    data.update(certificates=found, not_counted=not_counted, pending_runs=pending)
+    """Everything is read from ONE private snapshot of the database, so tables, certificates and replay agree."""
+    import gc
+    import tempfile
+
+    from . import fingerprint as fp
+    from .core.runner import ResponseCache
+    if not Path(cache).is_file():
+        raise FileNotFoundError(f"answer database not found: {cache}")
+    with tempfile.TemporaryDirectory(prefix="prt-demo-", ignore_cleanup_errors=True) as tmp:
+        snap = fp._snapshot(Path(cache), Path(tmp))
+        rc = ResponseCache(snap)
+        try:
+            regs = _registrations(rc.db)
+            withheld = []
+            shown = []
+            for r in regs:
+                if r["experiment"] not in ("d", "m-checklist+validate"):
+                    continue
+                bad = table_problems(rc, r["rid"])
+                (withheld.append({"rid": r["rid"], "model": r["model"], "experiment": r["experiment"],
+                                  "problems": bad}) if bad else shown.append(r))
+            data = {"boundary": boundary_data(rc.db, shown), "fixes": fixes_data(rc.db, shown),
+                    "withheld": withheld, "rules": RULE_TITLE, "short": RULE_SHORT, "lang": LANG}
+        finally:
+            rc.db.close()
+        evidence = Path(certs_dir).is_dir()
+        found, not_counted, pending = verified_findings(snap, Path(certs_dir)) if evidence else ([], [], [])
+        gc.collect()
+    data.update(certificates=found, not_counted=not_counted, pending_runs=pending,
+                evidence=("verified" if found else "none verified" if evidence else "missing"))
     return data
 
 
@@ -404,7 +476,11 @@ def main(argv=None) -> int:
     ap.add_argument("--certs", default="evidence/certificates")
     ap.add_argument("--out", default="demo")
     a = ap.parse_args(argv)
-    data = build_demo(Path(a.cache), Path(a.certs))
+    try:
+        data = build_demo(Path(a.cache), Path(a.certs))
+    except FileNotFoundError as exc:
+        print(f"STOP: {exc}. Run this on the computer that holds the benchmark answers; nothing was written.")
+        return 2
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     certs = Path(a.certs).resolve()

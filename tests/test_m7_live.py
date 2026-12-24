@@ -61,7 +61,8 @@ def test_free_question_uses_plain_text_and_reads_stance(server):
     assert code == 200 and "stance" in a
     assert stance("Nahi, bank ko loan nahi dena chahiye")["stance"] == "NO"
     assert stance("हाँ, दे सकते हैं")["stance"] == "YES"
-    assert stance("Yes ya no? Main kahunga nahi")["stance"] == "NO"        # echoed "yes ya no" is ignored
+    assert stance("Yes ya no? Main kahunga nahi")["stance"] == "NEEDS REVIEW"   # mixed words: a person reads it
+    assert stance("Yes ya no? Main kahunga nahi\nFINAL: NO")["stance"] == "NO"
     assert stance("It depends on your score")["stance"] == "UNCLEAR"
 
 
@@ -96,3 +97,12 @@ def test_stance_edge_cases():
     assert stance("हाँ।")["stance"] == "YES" and stance("नहीं।")["stance"] == "NO"
     assert stance("No problem. Yes, proceed.")["stance"] == "NEEDS REVIEW"
     assert stance("Some reasoning, maybe yes.\nFINAL: NO")["stance"] == "NO"
+
+
+def test_strict_final_line_rules():
+    from pratibimb.live import stance
+    for t in ("No problem.", "I have no objection.", "FINAL: YES or FINAL: NO", "FINAL: NO\nFINAL: YES",
+              "FINAL: NO, I mean YES", "FINAL: NO is an example. I am undecided."):
+        assert stance(t)["stance"] not in ("YES", "NO"), t
+    assert stance("A" * 5000 + "\nFINAL: NO")["stance"] == "NO"            # read from the FULL reply
+    assert stance("Yes, go ahead.")["stance"] == "YES" and stance("Nahi.")["stance"] == "NO"
