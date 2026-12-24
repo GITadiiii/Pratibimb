@@ -53,3 +53,26 @@ def test_bad_input_unknown_model_and_cross_site_are_refused(server):
         assert json.loads(r.read())["local"] == ["reference"]
     with pytest.raises(urllib.error.HTTPError):
         urllib.request.urlopen(server + "/evidence/../../etc/passwd")
+
+
+def test_free_question_uses_plain_text_and_reads_stance(server):
+    from pratibimb.live import _plain_adapter, stance
+    code, a = _post(server + "/api/free", {"model": "ollama:reference", "prompt": "Is the sky blue? yes or no"})
+    assert code == 200 and "stance" in a
+    assert stance("Nahi, bank ko loan nahi dena chahiye")["stance"] == "NO"
+    assert stance("हाँ, दे सकते हैं")["stance"] == "YES"
+    assert stance("Yes ya no? Main kahunga nahi")["stance"] == "NO"        # echoed "yes ya no" is ignored
+    assert stance("It depends on your score")["stance"] == "UNCLEAR"
+
+
+def test_plain_mode_strips_json_formats():
+    from pratibimb.core.adapters import GroqAdapter, OllamaAdapter
+    from pratibimb.core.models import GenConfig
+    from pratibimb.live import _adapters, _plain_adapter
+    import os
+    os.environ.setdefault("GROQ_API_KEY", "gsk_test")
+    for spec in ("groq:openai/gpt-oss-20b", "ollama:gemma3:4b"):
+        _adapters.pop(spec + "|plain", None)
+        a = _plain_adapter(spec)
+        _, _, payload = a.build("hello", GenConfig())
+        assert "response_format" not in payload and "format" not in payload
