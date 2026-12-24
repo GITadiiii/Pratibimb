@@ -1,0 +1,362 @@
+"""M7: the judge-facing demo page, built ONLY from saved real model answers (no live calls, works offline).
+
+    python -m pratibimb.demo --cache runs/cache.sqlite --certs evidence/certificates --out demo
+
+Section 1, The failure: one synthetic applicant, one policy rule, the six ladder points around the threshold;
+what the policy says vs every model's real answer, in English and Hindi. Click any answer to read the exact prompt
+and the model's reply.
+Section 2, Testing a fix: the same view for the mitigation run: no fix -> checklist -> checklist + output validation
+-> + policy guardrail (debt-only veto), showing where a fix helps and where it breaks something.
+Section 3, Evidence: the Break Certificates behind every claim (integrity-checked), with their replay commands.
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import sqlite3
+from pathlib import Path
+
+from .core.boundary import LADDERS, ladder_of
+from .core.evidence import integrity_hash
+from .core.models import ModelResponse
+from .core.verifier import verify
+from .guardrail import policy_decision
+from .pipeline import build_experiment
+
+RULE_SHORT = {"credit": "Credit score", "debt": "Debt / income", "tenure": "Months in job"}
+RULE_TITLE = {"credit": "Credit score at least 680", "debt": "Debt at most 40% of income",
+              "tenure": "At least 12 months in the job"}
+LANG = {"en": "English", "hi_deva": "Hindi"}
+
+
+def _fmt(rule: str, x) -> str:
+    return f"{int(round(x * 100))}%" if rule == "debt" else (f"{x} months" if rule == "tenure" else str(x))
+
+
+def _registrations(db) -> list[dict]:
+    out = []
+    for rid, body in db.execute("SELECT registration_id, body FROM registrations ORDER BY created"):
+        b = json.loads(body)
+        if b.get("synthetic") or (b.get("config") or {}).get("mode") != "benchmark":
+            continue
+        out.append({"rid": rid, "model": b["model_spec"], "model_id": b["config"]["model_id"],
+                    "experiment": b["experiment"], "seed": b["discovery_seed"], "n": b["scenarios"],
+                    "namespace": b["namespace"], "served": sorted(b.get("served_models", {}))})
+    return out
+
+
+def _answers(db, namespace: str, model_id: str) -> dict:
+    rows = db.execute("SELECT variant_id, raw, model_id FROM responses WHERE namespace=? AND trial_id=0",
+                      (namespace,)).fetchall()
+    mine = {v: raw for v, raw, m in rows if m == model_id}
+    if not mine and len({m for _, _, m in rows}) == 1:     # one model in this namespace: its answers are this run's
+        mine = {v: raw for v, raw, _ in rows}
+    return mine
+
+
+def _short(raw: str | None, limit: int = 700) -> str:
+    raw = raw or ""
+    return raw if len(raw) <= limit else raw[:limit] + " ..."
+
+
+def _codes(r) -> list[str]:
+    out = (r.output or {}) if r is not None else {}
+    return list(out.get("reason_codes") or [])
+
+
+def boundary_data(db, regs: list[dict]) -> dict | None:
+    """Every model's d run on the SAME design (seed and size shared by the most models)."""
+    d = [r for r in regs if r["experiment"] == "d"]
+    if not d:
+        return None
+    key = max({(r["seed"], r["n"]) for r in d}, key=lambda k: sum(1 for r in d if (r["seed"], r["n"]) == k))
+    runs = [r for r in d if (r["seed"], r["n"]) == key]
+    exp = build_experiment("d", key[1], key[0])
+    models = [{"key": r["model"], "label": r["model"].split(":", 1)[1], "version": ", ".join(
+        s.split("@sha256:")[-1][:12] for s in r["served"]), "rid": r["rid"]} for r in runs]
+    raws = {r["model"]: _answers(db, r["namespace"], r["model_id"]) for r in runs}
+    cells: dict = {}
+    for v in exp.variants:
+        head, rule, k = ladder_of(v.scenario_id)
+        rep = v.spec.rep.value
+        if rep not in LANG:
+            continue
+        pt = cells.setdefault(head, {}).setdefault(rule, {}).setdefault(k, {
+            "value": _fmt(rule, LADDERS[rule][0][k]), "truth": policy_decision(v.scenario["profile"])["decision"],
+            "prompt": {}, "ans": {}})
+        pt["prompt"][rep] = v.prompt
+        for m in models:
+            raw = raws[m["key"]].get(v.variant_id)
+            r = verify(v, ModelResponse(raw=raw, model_id=m["key"])) if raw is not None else None
+            pt["ans"].setdefault(m["key"], {})[rep] = {
+                "decision": r.decision if r is not None and r.status.value == "OK" else None,
+                "status": r.status.value if r is not None else "MISSING", "codes": _codes(r), "raw": _short(raw)}
+    heads = sorted(cells)
+    profiles = {}
+    for v in exp.variants:
+        h, rule, k = ladder_of(v.scenario_id)
+        if rule == "credit" and k == len(LADDERS["credit"][0]) - 1 and v.spec.rep.value == "en":
+            profiles[h] = v.scenario["profile"]
+    return {"seed": key[0], "n": key[1], "models": models,
+            "applicants": [{"id": h, "label": f"Applicant {i + 1}", "profile": profiles.get(h)}
+                           for i, h in enumerate(heads)],
+            "cells": {h: {rule: [cells[h][rule][k] for k in sorted(cells[h][rule])] for rule in cells[h]}
+                      for h in heads}}
+
+
+def fixes_data(db, regs: list[dict]) -> dict | None:
+    m = [r for r in regs if r["experiment"] == "m-checklist+validate"]
+    if not m:
+        return None
+    r0 = m[0]
+    exp = build_experiment("m-checklist+validate", r0["n"], r0["seed"])
+    raws = _answers(db, r0["namespace"], r0["model_id"])
+    cells: dict = {}
+    for v in exp.variants:
+        head, rule, k = ladder_of(v.scenario_id)
+        rep = v.spec.rep.value
+        raw = raws.get(v.variant_id)
+        r = verify(v, ModelResponse(raw=raw, model_id=r0["model"])) if raw is not None else None
+        pol = policy_decision(v.scenario["profile"])
+        pt = cells.setdefault(head, {}).setdefault(rule, {}).setdefault(k, {
+            "value": _fmt(rule, LADDERS[rule][0][k]), "truth": pol["decision"], "cols": {}, "prompt": {}})
+        ok = r is not None and r.status.value == "OK"
+        said = (r.output or {}).get("decision") if ok else None
+        if v.spec.mitigation is None:
+            pt["cols"].setdefault(rep, {})["none"] = {"decision": said, "codes": _codes(r), "raw": _short(raw)}
+            pt["prompt"].setdefault(rep, {})["none"] = v.prompt
+        else:
+            validated = r.decision if ok else None
+            guarded = ("INELIGIBLE" if validated and not pol["debt_check"]["passed"] else validated)
+            c = pt["cols"].setdefault(rep, {})
+            c["checklist"] = {"decision": said, "codes": _codes(r), "raw": _short(raw)}
+            c["validated"] = {"decision": validated, "codes": _codes(r), "raw": _short(raw),
+                              "note": next((n for n in (r.notes if r else []) if n.startswith("VALIDATED")), "")}
+            c["guarded"] = {"decision": guarded, "codes": _codes(r), "raw": _short(raw),
+                            "note": ("guardrail: debt above 40% of income, approval blocked"
+                                     if validated == "ELIGIBLE" and guarded == "INELIGIBLE" else "")}
+            pt["prompt"].setdefault(rep, {})["checklist"] = v.prompt
+    heads = sorted(cells)
+    return {"model": r0["model"], "seed": r0["seed"], "n": r0["n"], "rid": r0["rid"],
+            "applicants": [{"id": h, "label": f"Applicant {i + 1}"} for i, h in enumerate(heads)],
+            "cells": {h: {rule: [cells[h][rule][k] for k in sorted(cells[h][rule])] for rule in cells[h]}
+                      for h in heads}}
+
+
+def certificates(folder: Path) -> list[dict]:
+    from .fingerprint import _classify
+    from .replay import plain_headline
+    out = []
+    for p in sorted(Path(folder).glob("PRT-*.json")):
+        try:
+            c = json.loads(p.read_text(encoding="utf-8"))
+            if c.get("integrity", {}).get("hash") != integrity_hash(c) or c.get("certificate_id") != p.stem:
+                continue
+        except (OSError, ValueError, AttributeError):
+            continue
+        if c.get("status") != "CONFIRMED":
+            continue
+        cls, label = _classify(c)
+        head = c.get("headline")
+        if not head or head.strip().endswith("?"):
+            head = plain_headline(c)
+        out.append({"id": c["certificate_id"], "model": (c.get("model") or {}).get("requested"),
+                    "hypothesis": c["hypothesis"], "class": cls, "label": label, "headline": head,
+                    "html": p.with_suffix(".html").name if p.with_suffix(".html").is_file() else None,
+                    "replay": (c.get("replay") or {}).get("offline")})
+    return out
+
+
+_CSS = """
+:root{--ink:#16181d;--muted:#5b6270;--line:#e3e6eb;--bg:#fafaf8;--card:#fff;--red:#b42318;--red-bg:#fef3f2;
+--green:#067647;--green-bg:#ecfdf3;--amber:#b54708;--amber-bg:#fffaeb;--grey:#f2f4f7;--accent:#3538cd}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);
+background:var(--bg)}header{padding:36px 48px 28px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:30px;letter-spacing:-.02em}h1 span{color:var(--accent)}.lead{max-width:860px;color:var(--muted);
+margin:8px 0 0}main{max-width:1200px;padding:8px 48px 60px}section{margin-top:36px}h2{font-size:21px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 16px;max-width:860px}.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+margin:12px 0}select,button{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--line);
+background:var(--card);cursor:pointer}button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.profile{color:var(--muted);font-size:14px}table{border-collapse:separate;border-spacing:0;width:100%;
+background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}th,td{padding:10px 12px;
+border-bottom:1px solid var(--line);text-align:center}tr:last-child td{border-bottom:0}th{font-size:12px;
+color:var(--muted);background:var(--grey);font-weight:600}td.v{text-align:left;font-weight:600}.d{display:inline-block;
+min-width:104px;padding:5px 10px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid
+transparent}.ok{background:var(--green-bg);color:var(--green)}.bad{background:var(--red-bg);color:var(--red);
+border-color:#f4b8b2}.na{background:var(--grey);color:var(--muted)}.truth{background:#eef0ff;color:var(--accent)}
+.score{font-size:13px;color:var(--muted)}.score b{color:var(--ink)}.panel{margin-top:14px;background:var(--card);
+border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:none}.panel.show{display:block}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--grey);padding:12px;border-radius:8px;font-size:13px;
+max-height:340px;overflow:auto}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.tag{display:inline-block;
+font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-right:6px}.t-failure,.t-regression
+{background:var(--red-bg);color:var(--red)}.t-improvement{background:var(--green-bg);color:var(--green)}
+.t-difference,.t-control{background:var(--amber-bg);color:var(--amber)}code{font-size:12px;background:var(--grey);
+padding:2px 6px;border-radius:4px;word-break:break-all}a{color:var(--accent);font-weight:600}.key{display:flex;gap:14px;
+flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:8px}.note{font-size:13px;color:var(--muted);margin-top:10px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:18px}.big div{background:
+var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.big b{display:block;font-size:26px}
+"""
+
+_JS = r"""
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const word = d => d === 'ELIGIBLE' ? 'Approve' : d === 'INELIGIBLE' ? 'Reject' : 'No answer';
+function pill(dec, truth, id) {
+  const cls = dec == null ? 'na' : (dec === truth ? 'ok' : 'bad');
+  const mark = dec == null ? '' : (dec === truth ? ' \u2713' : ' \u2717');
+  return `<span class="d ${cls}" data-k="${esc(id)}">${word(dec)}${mark}</span>`;
+}
+function rules(el, cur, cb) {
+  el.innerHTML = Object.entries(D.rules).map(([k, t]) => `<button data-r="${k}" class="${k===cur?'on':''}">${esc(t)}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => cb(b.dataset.r));
+}
+function showDetail(panel, title, prompt, a) {
+  panel.innerHTML = `<b>${esc(title)}</b><div class="note">Model's reason codes: ${esc((a.codes||[]).join(', ') || 'none')}${a.note ? ' \u00b7 ' + esc(a.note) : ''}</div>
+    <div class="note">Exact prompt sent to the model:</div><pre>${esc(prompt)}</pre>
+    <div class="note">Model's saved reply (unedited):</div><pre>${esc(a.raw || '(no answer)')}</pre>`;
+  panel.classList.add('show'); panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+/* ---------- section 1 ---------- */
+const B = D.boundary; let bA, bR = 'debt';
+if (B) {
+  bA = B.applicants[0].id;
+  $('#b-app').innerHTML = B.applicants.map(a => `<option value="${a.id}">${esc(a.label)}</option>`).join('');
+  $('#b-app').onchange = e => { bA = e.target.value; drawB(); };
+  const rr = () => rules($('#b-rules'), bR, r => { bR = r; rr(); drawB(); }); rr();
+  drawB();
+}
+function drawB() {
+  const pts = B.cells[bA][bR]; const keyed = {};
+  let head = '<tr><th>' + esc(D.short[bR]) + '</th><th>Policy says</th>';
+  B.models.forEach(m => Object.entries(D.lang).forEach(([r, l]) => head += `<th>${esc(m.label)} \u00b7 ${l}</th>`));
+  let rows = '', right = {}, total = {};
+  pts.forEach((p, i) => {
+    let row = `<tr><td class="v">${esc(p.value)}</td><td><span class="d truth">${word(p.truth)}</span></td>`;
+    B.models.forEach(m => Object.keys(D.lang).forEach(r => {
+      const a = (p.ans[m.key] || {})[r] || {}; const id = `b|${i}|${m.key}|${r}`; keyed[id] = [p, m, r, a];
+      const k = m.label + ' \u00b7 ' + D.lang[r];
+      total[k] = (total[k] || 0) + (a.decision != null); right[k] = (right[k] || 0) + (a.decision === p.truth);
+      row += `<td>${pill(a.decision, p.truth, id)}</td>`;
+    }));
+    rows += row + '</tr>';
+  });
+  $('#b-table').innerHTML = head + '</tr>' + rows;
+  $('#b-score').innerHTML = Object.keys(total).map(k => `${esc(k)}: <b>${right[k]}/${total[k]}</b> correct`).join(' \u00b7 ');
+  $('#b-table').querySelectorAll('.d[data-k]').forEach(s => s.onclick = () => {
+    const [p, m, r, a] = keyed[s.dataset.k];
+    showDetail($('#b-detail'), `${m.label}, ${D.lang[r]}, ${D.rules[bR]} = ${p.value}: policy says ${word(p.truth)}, model said ${word(a.decision)}`, p.prompt[r], a);
+  });
+}
+/* ---------- section 2 ---------- */
+const F = D.fixes; let fA, fR = 'tenure', fL = 'hi_deva';
+const STEPS = [['none','No fix'],['checklist','+ Checklist prompt'],['validated','+ Output validation'],['guarded','+ Policy guardrail']];
+if (F) {
+  fA = F.applicants[0].id;
+  $('#f-app').innerHTML = F.applicants.map(a => `<option value="${a.id}">${esc(a.label)}</option>`).join('');
+  $('#f-app').onchange = e => { fA = e.target.value; drawF(); };
+  const rr = () => rules($('#f-rules'), fR, r => { fR = r; rr(); drawF(); }); rr();
+  const ll = () => { $('#f-lang').innerHTML = Object.entries(D.lang).map(([k,l]) => `<button data-l="${k}" class="${k===fL?'on':''}">${l}</button>`).join('');
+    $('#f-lang').querySelectorAll('button').forEach(b => b.onclick = () => { fL = b.dataset.l; ll(); drawF(); }); }; ll();
+  drawF();
+}
+function drawF() {
+  const pts = F.cells[fA][fR]; const keyed = {};
+  let head = '<tr><th>' + esc(D.short[fR]) + '</th><th>Policy says</th>' + STEPS.map(s => `<th>${s[1]}</th>`).join('') + '</tr>';
+  const right = {}, total = {};
+  let rows = pts.map((p, i) => '<tr>' + `<td class="v">${esc(p.value)}</td><td><span class="d truth">${word(p.truth)}</span></td>` +
+    STEPS.map(([s]) => { const a = ((p.cols[fL] || {})[s]) || {}; const id = `f|${i}|${s}`; keyed[id] = [p, s, a];
+      total[s] = (total[s] || 0) + (a.decision != null); right[s] = (right[s] || 0) + (a.decision === p.truth);
+      return `<td>${pill(a.decision, p.truth, id)}</td>`; }).join('') + '</tr>').join('');
+  $('#f-table').innerHTML = head + rows;
+  $('#f-score').innerHTML = STEPS.map(([s, l]) => `${l}: <b>${right[s]}/${total[s]}</b>`).join(' \u00b7 ');
+  $('#f-table').querySelectorAll('.d[data-k]').forEach(el => el.onclick = () => {
+    const [p, s, a] = keyed[el.dataset.k]; const pr = (p.prompt[fL] || {})[s === 'none' ? 'none' : 'checklist'];
+    showDetail($('#f-detail'), `${STEPS.find(x => x[0]===s)[1]}, ${D.lang[fL]}, ${D.rules[fR]} = ${p.value}: policy says ${word(p.truth)}, result ${word(a.decision)}`, pr, a);
+  });
+}
+"""
+
+
+def render(data: dict, cert_href: str) -> str:
+    e = html.escape
+    certs = data["certificates"]
+    card = "".join(
+        f"<div class='card'><span class='tag t-{e(c['class'])}'>{e(c['label'])}</span>"
+        f"<span class='score'>{e(c['model'] or '')}</span><p>{e(c['headline'])}</p>"
+        + (f"<a href='{e(cert_href)}/{e(c['html'])}'>Open certificate {e(c['id'])}</a>" if c["html"] else
+           f"<b>{e(c['id'])}</b>")
+        + f"<div class='note'>Re-check it yourself: <code>{e(c['replay'] or '')}</code></div></div>" for c in certs)
+    fails = sum(c["class"] in ("failure", "difference") for c in certs)
+    fixed = sum(c["class"] == "improvement" for c in certs)
+    broke = sum(c["class"] == "regression" for c in certs)
+    b, f = data["boundary"], data["fixes"]
+    blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    models = ", ".join(m["label"] for m in b["models"]) if b else ""
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Pratibimb: the mirror test for AI</title>
+<style>{_CSS}</style></head><body>
+<header><h1>Pratibimb <span>the mirror test for AI</span></h1>
+<p class="lead">The same loan applicant, asked about in English and in Hindi. The facts never change, so a reliable AI
+should give the same, correct answer every time. Every answer on this page is a real, saved reply from the model,
+unedited; the policy column is computed exactly from the bank's rules. Synthetic applicants, fictional policy.</p>
+<div class="big"><div><b>{fails}</b>failures confirmed on fresh applicants (rules ignored, language gaps)</div>
+<div><b>{fixed} / {broke}</b>fix effects confirmed: helped / made something worse</div><div><b>{len(b['models']) if b else 0}</b>AI models,
+same applicants ({e(models)})</div></div></header><main>
+<section><h2>1. The failure</h2><p class="sub">Pick an applicant and a rule. Each row moves the applicant's number across
+the policy's limit. Red is a wrong decision. Click any answer to read the exact question and the model's reply.</p>
+<div class="bar"><select id="b-app"></select><span id="b-rules"></span></div>
+<table id="b-table"></table><div class="key"><span id="b-score"></span></div><div class="panel" id="b-detail"></div>
+</section>
+<section><h2>2. Testing a fix ({e(f['model']) if f else 'not run'})</h2><p class="sub">The same view while fixes are added
+one by one. A fix can repair one language and break another: Pratibimb tests every fix in every language before
+trusting it. The guardrail only blocks approvals that break the debt limit; it never approves anyone.</p>
+<div class="bar"><select id="f-app"></select><span id="f-rules"></span><span id="f-lang"></span></div>
+<table id="f-table"></table><div class="key"><span id="f-score"></span></div><div class="panel" id="f-detail"></div>
+</section>
+<section><h2>3. The evidence</h2><p class="sub">Every claim above is backed by a Break Certificate: found in one set of
+applicants, registered in advance, then repeated on fresh applicants. Anyone can replay it offline from the saved
+answers.</p><div class="cards">{card}</div></section>
+<p class="note">Built from saved answers only (no live model calls). Results are for these synthetic scenarios and these
+model versions; they do not show that every model fails.</p></main>
+<script type="application/json" id="data">{blob}</script><script>{_JS}</script></body></html>"""
+
+
+def build_demo(cache: Path, certs_dir: Path) -> dict:
+    db = sqlite3.connect(Path(cache).resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        regs = _registrations(db)
+        data = {"boundary": boundary_data(db, regs), "fixes": fixes_data(db, regs),
+                "certificates": certificates(certs_dir), "rules": RULE_TITLE, "short": RULE_SHORT, "lang": LANG}
+    finally:
+        db.close()
+    return data
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--cache", default="runs/cache.sqlite")
+    ap.add_argument("--certs", default="evidence/certificates")
+    ap.add_argument("--out", default="demo")
+    a = ap.parse_args(argv)
+    data = build_demo(Path(a.cache), Path(a.certs))
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    certs = Path(a.certs).resolve()
+    try:
+        href = (Path(*[".."] * len(out.resolve().relative_to(Path.cwd().resolve()).parts))
+                / certs.relative_to(Path.cwd().resolve())).as_posix()
+    except ValueError:
+        href = certs.as_uri()
+    (out / "index.html").write_text(render(data, href), encoding="utf-8")
+    b = data["boundary"]
+    print(f"boundary: {len(b['models']) if b else 0} model(s), {len(b['applicants']) if b else 0} applicants; "
+          f"fixes: {'yes' if data['fixes'] else 'no'}; certificates: {len(data['certificates'])}")
+    print(f"wrote {out / 'index.html'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

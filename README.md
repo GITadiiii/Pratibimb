@@ -282,3 +282,13 @@ from qwen to gemma did not remove it. The English rule-skipping was specific to 
 model fails, or that the model never compares numbers.
 gpt-oss-120b (Groq, free tier 100 requests/day) runs as a smaller pilot (8 applicants, the shared subset of the same
 design); with 8 applicants a real failure can miss significance, so no finding there is weaker evidence.
+
+## M7: the demo page for judges
+`python -m pratibimb.demo --cache runs/cache.sqlite --certs evidence/certificates --out demo` writes
+`demo/index.html`: one self-contained page, built only from saved real answers (no live calls, works offline).
+1. **The failure**: pick an applicant and a rule; the six points around the limit show what the policy says next to
+   every model's real answer in English and Hindi (wrong = red). Click any answer to read the exact prompt and the
+   model's unedited reply.
+2. **Testing a fix**: the same view as fixes are added one by one (no fix, checklist, output validation, policy
+   guardrail), per language, so a fix that repairs English but breaks Hindi is visible row by row.
+3. **The evidence**: the confirmed Break Certificates (integrity-checked) with their offline replay commands.
