@@ -256,3 +256,29 @@ over language consistency, identity fairness, decision rules, safety consistency
 registered benchmark tests (null results shown too; smoke and synthetic runs ignored) and Break Certificates whose
 integrity hash verifies (a tampered certificate is listed as REJECTED and never counted). Every finding links to its
 certificate and offline replay command.
+
+### M6.1: the fingerprint counts only evidence that replays
+- A certificate is counted only if its integrity hash matches, its file name equals its id, it is expected by a
+  registered benchmark test, AND offline replay against a private snapshot of the experiment database reproduces it.
+  Edited (even with a recomputed checksum), renamed, duplicate, malformed or unexpected certificates are listed as
+  "not counted"; one bad record never stops the page.
+- An expected certificate that is missing shows as "awaiting confirmation / evidence missing", never as a pass.
+- Classification uses the confirmed numeric effect and the hypothesis type, not headline text: lift up = improvement,
+  down = regression; language gap narrower = improvement, wider = regression; language findings state the direction.
+- One column per model AND served weights; mixed versions are never merged.
+- "None confirmed in this sample" (grey) replaces green labels: a small sample can miss a real problem, so models are
+  not ranked by counts. Runs without a registration (pilots, unfinished runs) are listed separately as not evidence.
+- A paused run now says "INCOMPLETE RUN: 92/288 planned answers saved" instead of an unqualified "coverage 100%".
+- `qa/audit_m6/audit_fingerprint.py`: the independent auditor's offline check (its checks are now built in).
+
+**Direction of qwen3:4b's language findings:** Devanagari Hindi, Roman Hindi and Hinglish scored HIGHER than English
+(+35, +21.7, +25 pp); English is the weak version, consistent with the boundary results.
+
+## Second model: gemma3:4b (Google), same applicants as qwen (seed 41 -> 4041, 12 + 12)
+Debt 40% rule: always approves in English AND Hindi (PRT-BND-f1c22cf0, PRT-BND-a7f5b6e7, both -33.3 pp, confirmed).
+Credit and tenure: 97-100% in both languages (qwen ignored them in English).
+On these synthetic scenarios, both tested models showed the same debt-rule failure in English and Hindi; switching
+from qwen to gemma did not remove it. The English rule-skipping was specific to qwen. This does not show that every
+model fails, or that the model never compares numbers.
+gpt-oss-120b (Groq, free tier 100 requests/day) runs as a smaller pilot (8 applicants, the shared subset of the same
+design); with 8 applicants a real failure can miss significance, so no finding there is weaker evidence.

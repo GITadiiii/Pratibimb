@@ -146,7 +146,16 @@ def render_text(s: dict) -> str:
     out = []
     if s.get("mode") == "smoke":
         out.append("*** SMOKE TEST: connector check only, not findings ***")
-    out.append("coverage (all prompts): " + ", ".join(f"{k} {v:.0%}" for k, v in s["coverage"].items()))
+    rep_ = s.get("report") or {}
+    left = rep_.get("remaining") or 0
+    if left:
+        got = (rep_.get("jobs") or 0) - left
+        out.append(f"INCOMPLETE RUN: {got}/{rep_.get('jobs')} planned answers saved ({left} left). Coverage below "
+                   "describes only the answers received so far, not the plan.")
+        out.append("coverage (answers received so far): " +
+                   ", ".join(f"{k} {v:.0%}" for k, v in s["coverage"].items()))
+    else:
+        out.append("coverage (all prompts): " + ", ".join(f"{k} {v:.0%}" for k, v in s["coverage"].items()))
     rn = s.get("repeat_noise")
     if rn and "response_coverage" in rn:
         dc = rn["decision_consistency"]
