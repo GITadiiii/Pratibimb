@@ -65,6 +65,8 @@ def test_classification_uses_numeric_effect_and_direction():
     assert _classify(_c("A:penalty-hi_deva", -0.35)) == ("difference", "hi_deva scored HIGHER than English")
     assert _classify(_c("A:penalty-hi_deva", 0.35)) == ("difference", "hi_deva scored LOWER than English")
     assert _classify(_c("D:debt:bias-en", -0.33))[0] == "failure"
+    assert _classify(_c("A:NUMBER_FORMAT-vs-paraphrase", -0.10))[0] == "control"
+    assert _classify(_c("A:LANGUAGE_SWAP-vs-paraphrase", 0.10))[0] == "difference"
     assert _classify(_c("D:debt:bias-en", -0.33, "NOT CONFIRMED"))[0] == "not-confirmed"
 
 

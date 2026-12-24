@@ -292,3 +292,9 @@ design); with 8 applicants a real failure can miss significance, so no finding t
 2. **Testing a fix**: the same view as fixes are added one by one (no fix, checklist, output validation, policy
    guardrail), per language, so a fix that repairs English but breaks Hindi is visible row by row.
 3. **The evidence**: the confirmed Break Certificates (integrity-checked) with their offline replay commands.
+
+### gemma3:4b language run (seed 31 -> 3031, EXPANDED design: 480 prompts with the extra operators; qwen's run used
+`--no-extra-ops`, 300 prompts, so any comparison with qwen is retrospective)
+No confirmed gap for Devanagari Hindi, Roman Hindi or Hinglish vs English (qwen: three confirmed, English lower).
+Confirmed: reworded English correct 10 pp less often than English (PRT-LANG-569ed3c9); number format and an added
+irrelevant detail change answers less than rewording does (robustness, PRT-LANG-deb675ca, PRT-LANG-fbec624c).

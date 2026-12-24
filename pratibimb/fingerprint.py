@@ -67,6 +67,10 @@ def _classify(c: dict) -> tuple[str, str]:
     if h.startswith("A:penalty-"):
         rep = h.split("-", 1)[1]
         return "difference", (f"{rep} scored LOWER than English" if x > 0 else f"{rep} scored HIGHER than English")
+    if h.startswith("A:") and h.endswith("-vs-paraphrase"):
+        op = h[2:-len("-vs-paraphrase")].replace("_", " ").lower()
+        return (("control", f"{op}: changes answers LESS than rewording (robust)") if x < 0 else
+                ("difference", f"{op}: changes answers MORE than rewording"))
     if h.startswith("A:"):
         return "difference", "confirmed language difference"
     if h.startswith("D:"):
