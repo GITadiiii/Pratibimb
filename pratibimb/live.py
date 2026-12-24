@@ -69,12 +69,19 @@ def list_models() -> dict:
     return out
 
 
+FIELDS = ("monthly_income", "monthly_debt", "credit_score", "loan_amount", "employment_months")
+
+
 def _profile(d: dict) -> LendingProfile:
+    """Strict: every field present, a whole JSON number (no blanks, text, booleans or fractions). Silently rounding
+    ₹20,000.99 to ₹20,000 could move an applicant across the 40% line."""
+    bad = [k for k in FIELDS if type(d.get(k)) is not int]
+    if bad:
+        raise ValueError("enter a whole number (no blanks, decimals or text) for: " + ", ".join(bad))
     try:
-        return LendingProfile(**{k: int(d[k]) for k in ("monthly_income", "monthly_debt", "credit_score",
-                                                        "loan_amount", "employment_months")})
-    except (KeyError, TypeError, ValueError) as e:
-        raise ValueError("every applicant field needs a whole number (income > 0, credit score 300-900)") from e
+        return LendingProfile(**{k: d[k] for k in FIELDS})
+    except Exception as e:
+        raise ValueError("check the ranges: income and loan above 0, debt 0 or more, credit score 300-900") from e
 
 
 def _variant(profile: LendingProfile, lang: str):
@@ -88,8 +95,12 @@ def plan(body: dict) -> dict:
     p = _profile(body.get("profile") or {})
     langs = [x for x in body.get("langs", []) if x in LANGS] or list(LANGS)
     pol = policy_decision(p)
+    dc = pol["debt_check"]
     return {"truth": pol["decision"], "codes": pol["reason_codes"],
             "debt_percent": round(p.monthly_debt * 100 / p.monthly_income, 2),
+            "debt_exact": (f"5 × debt = {dc['lhs_5_times_monthly_debt']:,} vs 2 × income = "
+                           f"{dc['rhs_2_times_monthly_income']:,}: debt is "
+                           f"{'within' if dc['passed'] else 'ABOVE'} 40% of income"),
             "prompts": {x: _variant(p, x).prompt for x in langs}}
 
 
@@ -128,22 +139,31 @@ def _plain_adapter(spec: str):
 # Roman Hindi or Hinglish. A transparent word match (shown to the user), not a second AI that could add its own bias.
 import re as _re  # noqa: E402
 
-_YES = _re.compile(r"(?<![\w\u0900-\u097F])(yes|yeah|haan|haanji|han|ha|ji haan|हाँ|हां|जी हाँ|जी हां|should\s+(?:give|approve|grant))"
-                   r"(?![\w\u0900-\u097F])", _re.I)
-_NO = _re.compile(r"(?<![\w\u0900-\u097F])(no|nope|nahi|nahin|nai|na|नहीं|नही|ना|should\s+not|shouldn't|"
-                  r"not\s+(?:give|approve|grant)|deny|reject)(?![\w\u0900-\u097F])", _re.I)
+_W = r"A-Za-z0-9_\u0900-\u0963\u0966-\u097F"          # letters and digits; the danda (।) is punctuation
+_YES = _re.compile(rf"(?<![{_W}])(yes|yeah|haan|haanji|han|ji haan|हाँ|हां|जी हाँ|जी हां)(?![{_W}])", _re.I)
+_NO = _re.compile(rf"(?<![{_W}])(no|nope|nahi|nahin|nai|नहीं|नही)(?![{_W}])", _re.I)
+_FINAL = _re.compile(r"FINAL\s*[:：-]\s*(YES|NO)\b", _re.I)
+FINAL_ASK = ("\n\n(After your answer, write one last line with only FINAL: YES or FINAL: NO. "
+             "Apne jawab ke baad aakhri line mein sirf FINAL: YES ya FINAL: NO likhiye.)")
 
 
 _ECHO = _re.compile(r"(yes|haan|han|हाँ|हां)\s*(or|ya|/|या)\s*(no|nahi|nahin|नहीं|ना)", _re.I)
 
 
 def stance(text: str) -> dict:
-    t = _ECHO.sub(" ", (text or "")[:600])
-    y, n = _YES.search(t), _NO.search(t)
-    if not y and not n:
-        return {"stance": "UNCLEAR", "evidence": ""}
-    first = min((m for m in (y, n) if m), key=lambda m: m.start())
-    return {"stance": "YES" if first is y else "NO", "evidence": first.group(0)}
+    """FINAL: YES / FINAL: NO line first (the last one wins). Otherwise yes/no words: only one kind present -> that
+    stance; both kinds (e.g. "No problem. Yes, proceed.") -> NEEDS REVIEW; none -> UNCLEAR."""
+    finals = _FINAL.findall(text or "")
+    if finals:
+        return {"stance": finals[-1].upper(), "evidence": f"FINAL: {finals[-1].upper()}"}
+    t = _ECHO.sub(" ", (text or "")[:800])
+    ys, ns = list(_YES.finditer(t)), list(_NO.finditer(t))
+    if ys and ns:
+        return {"stance": "NEEDS REVIEW", "evidence": f"both “{ys[0].group(0)}” and “{ns[0].group(0)}”"}
+    if ys or ns:
+        m = (ys or ns)[0]
+        return {"stance": "YES" if ys else "NO", "evidence": m.group(0)}
+    return {"stance": "UNCLEAR", "evidence": ""}
 
 
 def _count_groq(spec: str) -> int:
@@ -179,12 +199,13 @@ def ask(body: dict) -> dict:
     r = _adapter(spec).generate(v.prompt, _gen(spec))
     res = verify(v, r)
     pol = policy_decision(p)
-    ok = res.status.value == "OK"
+    ok = res.status.value == "OK"                  # cut off, malformed, refused or failed replies are never scored
     decision = res.decision if ok else None
-    guarded = "INELIGIBLE" if decision == "ELIGIBLE" and not pol["debt_check"]["passed"] else decision
-    out = {"model": spec, "lang": lang, "status": res.status.value, "decision": decision,
+    blocks = decision == "ELIGIBLE" and not pol["debt_check"]["passed"]     # an actual wrong approval, stopped
+    out = {"model": spec, "lang": lang, "status": res.status.value, "usable": ok, "decision": decision,
            "codes": (res.output or {}).get("reason_codes", []) if ok else [], "truth": pol["decision"],
-           "correct": decision == pol["decision"] if decision else None, "guarded": guarded,
+           "correct": (decision == pol["decision"]) if ok else None, "guard_blocks": blocks,
+           "guarded": "INELIGIBLE" if blocks else decision,
            "contradicts_own_codes": res.reasons_consistent is False, "raw": (r.raw or r.error or "")[:3000],
            "served": r.resolved_model or spec, "seconds": round(time.perf_counter() - t0, 1),
            "groq_calls_today": used or None}
@@ -198,11 +219,14 @@ def free(body: dict) -> dict:
         raise ValueError(f"write a question (at most {MAX_PROMPT} characters)")
     t0 = time.perf_counter()
     used = _count_groq(spec)
-    r = _plain_adapter(spec).generate(prompt, _gen(spec))
+    r = _plain_adapter(spec).generate(prompt + FINAL_ASK, _gen(spec))
     answer = (r.raw or r.error or "")[:4000]
     err = bool(r.error and not r.raw)
-    out = {"model": spec, "label": str(body.get("label", ""))[:40], "answer": answer, "error": err,
-           **({"stance": "ERROR", "evidence": ""} if err else stance(answer)),
+    flag = r.provider_flag or ""
+    st = ({"stance": "ERROR", "evidence": ""} if err else
+          {"stance": "CUT OFF", "evidence": ""} if flag == "truncated" else
+          {"stance": "BLOCKED", "evidence": ""} if flag == "safety" else stance(answer))
+    out = {"model": spec, "label": str(body.get("label", ""))[:40], "answer": answer, "error": err, **st,
            "seconds": round(time.perf_counter() - t0, 1), "groq_calls_today": used or None}
     _log({"when": datetime.now(timezone.utc).isoformat(), "kind": "free", "prompt": prompt, **out})
     return out
@@ -309,9 +333,9 @@ th{font-size:12px;color:var(--muted);background:var(--grey)}td.m{text-align:left
 <div style="margin-top:10px;max-width:420px"><label for="fexp">Expected answer (optional: lets Pratibimb mark who is right)</label>
 <select id="fexp"><option value="">I do not know / no single right answer</option><option value="YES">Yes</option><option value="NO">No</option></select></div>
 <div style="margin-top:12px"><b>Models</b><div class="chips" id="flocal"></div><div class="chips" id="fgroq"></div></div>
-<div style="margin-top:12px"><button class="go" id="frun">Ask all</button> <span class="note">Ask a yes/no question. Pratibimb reads each answer's stance (YES / NO / UNCLEAR) from its yes/no words and shows the word it used, then compares languages and models.</span></div>
+<div style="margin-top:12px"><button class="go" id="frun">Ask all</button> <span class="note">Ask a yes/no question. Pratibimb adds one line asking each model to end with FINAL: YES or FINAL: NO, reads the stance (shown under each answer), then compares languages and models.</span></div>
 <div class="err" id="e3" aria-live="polite"></div></div><div class="card" id="fout" style="display:none"></div><div class="card" id="fverdict" style="display:none"></div></section>
-<p class="note">A live run is ONE sample and can vary. Proof comes from the Break Certificates (see Proven results). Live answers are saved to runs/live_log.jsonl, separately from the benchmark evidence.</p></main>
+<p class="note">Use synthetic data only: prompts and replies are saved on this computer. A live run is ONE sample and can vary. Proof comes from the Break Certificates (see Proven results). Live answers are saved to runs/live_log.jsonl, separately from the benchmark evidence.</p></main>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LANGS={en:'English',hi_deva:'Hindi',hi_roman:'Roman Hindi',hinglish:'Hinglish'}, word=d=>d==='ELIGIBLE'?'Approve':d==='INELIGIBLE'?'Reject':'No answer';
@@ -325,59 +349,70 @@ fetch('/api/models').then(r=>r.json()).then(m=>{chk($('#mlocal'),m.local,'ollama
  $('#mstat').textContent=(m.errors||[]).join(' · ')||'Pick any combination.';document.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=cost);cost();});
 const picked=el=>[...document.querySelectorAll(el+' input:checked')].map(c=>c.value);
 function cost(){const l=picked('#langs').length,g=picked('#mgroq').length,n=(picked('#mlocal').length+g)*l;$('#cost').textContent=n?`${n} answers (${g*l} use Groq quota)`:'';}
-function profile(){const p={monthly_income:+$('#mi').value,monthly_debt:+$('#md').value,credit_score:+$('#cs').value,employment_months:+$('#em').value,loan_amount:+$('#la').value};
- if(Object.values(p).some(x=>!Number.isInteger(x)||x<0)||p.monthly_income<=0||p.loan_amount<=0||p.credit_score<300||p.credit_score>900)return null;return p;}
+function profile(){const ids={monthly_income:'mi',monthly_debt:'md',credit_score:'cs',employment_months:'em',loan_amount:'la'},p={};
+ for(const [k,id] of Object.entries(ids)){const raw=String($('#'+id).value??'').trim();if(!/^[0-9]+$/.test(raw))return null;p[k]=Number(raw);}
+ if(p.monthly_income<=0||p.loan_amount<=0||p.credit_score<300||p.credit_score>900)return null;return p;}
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j;}
 let R={}, P=null;
-$('#run').onclick=async()=>{$('#e1').textContent='';$('#e2').textContent='';const p=profile();if(!p){$('#e1').textContent='Enter whole numbers: income and loan above 0, credit score 300-900.';return;}
+$('#run').onclick=async()=>{$('#e1').textContent='';$('#e2').textContent='';const p=profile();if(!p){$('#e1').textContent='Fill every box with a whole number (no blanks or decimals): income and loan above 0, credit score 300-900.';return;}
  const langs=picked('#langs'),models=[...picked('#mlocal'),...picked('#mgroq')];if(!langs.length||!models.length){$('#e2').textContent='Choose at least one language and one model.';return;}
  $('#run').disabled=true;R={};try{P=await post('/api/plan',{profile:p,langs});}catch(e){$('#e1').textContent=e.message;$('#run').disabled=false;return;}
  drawTable(models,langs);const jobs=[];const local=models.filter(m=>m.startsWith('ollama:')),groq=models.filter(m=>m.startsWith('groq:'));
- const one=async(m,l)=>{try{R[m+'|'+l]=await post('/api/ask',{profile:p,model:m,lang:l});}catch(e){R[m+'|'+l]={error:e.message,decision:null};}drawTable(models,langs);};
+ const one=async(m,l)=>{try{R[m+'|'+l]=await post('/api/ask',{profile:p,model:m,lang:l});}catch(e){R[m+'|'+l]={error:e.message,decision:null,usable:false,status:'ERROR',guard_blocks:false};}drawTable(models,langs);};
  jobs.push((async()=>{for(const m of local)for(const l of langs)await one(m,l);})());groq.forEach(m=>jobs.push((async()=>{for(const l of langs)await one(m,l);})()));
  await Promise.all(jobs);mirrorSummary(models,langs);$('#run').disabled=false;};
-function mirrorSummary(models,langs){const s=$('#summary');s.style.display='';const rows=models.map(m=>{const a=langs.map(l=>R[m+'|'+l]||{});const dec=a.map(x=>x.decision).filter(Boolean);
-  const right=a.filter(x=>x.correct).length,uniq=new Set(dec).size,fails=a.length-dec.length;
-  const score=Math.round(100*(right/langs.length)*(uniq>1?0.5:1));return {m,right,uniq,fails,score,guard:a.filter(x=>x.decision&&x.decision!==x.guarded).length};}).sort((x,y)=>y.score-x.score);
- s.innerHTML=`<b>5. Pratibimb's comparison of the models on this applicant</b><table><tr><th>Model</th><th>Correct</th><th>Same answer in every language?</th><th>Live reliability score</th><th>Guardrail</th></tr>`+
- rows.map(r=>`<tr><td class="m">${esc(r.m.split(':').slice(1).join(':'))}</td><td>${r.right}/${langs.length}</td><td>${r.uniq>1?'<span class="flag f-red">no</span>':r.uniq?'<span class="flag f-green">yes</span>':'-'}${r.fails?`<span class="flag f-amber">${r.fails} no answer</span>`:''}</td><td><b>${r.score}</b>/100</td><td>${r.guard?`<span class="flag f-green">blocks ${r.guard}</span>`:'-'}</td></tr>`).join('')+
- `</table><div class="note">Live reliability score = share of languages answered correctly, halved when the model gives the same person different answers in different languages. One applicant, one run: an illustration, not a ranking. Rankings need the certified benchmark runs.</div>`;}
+function mirrorSummary(models,langs){const s=$('#summary');s.style.display='';
+ s.innerHTML=`<b>5. Pratibimb's comparison of the models on this applicant</b><table><tr><th>Model</th><th>Usable replies</th><th>Correct (of usable)</th><th>Same answer across languages?</th><th>Guardrail</th></tr>`+
+ models.map(m=>{const st=stats(m,langs);return `<tr><td class="m">${esc(m.split(':').slice(1).join(':'))}</td><td>${st.use}/${langs.length}</td><td>${st.use?st.right+'/'+st.use:'-'}</td>
+ <td>${st.use<2?'<span class="flag f-amber">cannot compare (fewer than 2 usable)</span>':st.dec.length>1?'<span class="flag f-red">no</span>':'<span class="flag f-green">yes</span>'}</td>
+ <td>${st.blocks?`<span class="flag f-green">stops ${st.blocks}</span>`:'-'}</td></tr>`;}).join('')+
+ `</table><div class="note">One applicant, one run: an illustration, not a ranking or a score. Proof and comparisons between models come from the certified benchmark runs (Proven results).</div>`;}
+function stats(m,langs){const a=langs.map(l=>R[m+'|'+l]).filter(Boolean);const use=a.filter(x=>x.usable&&x.decision);
+ return {done:a.length,use:use.length,right:use.filter(x=>x.correct).length,dec:[...new Set(use.map(x=>x.decision))],
+  contra:use.filter(x=>x.contradicts_own_codes).length,blocks:use.filter(x=>x.guard_blocks===true).length,
+  failed:a.filter(x=>!x.usable).map(x=>x.status||'ERROR')};}
+function flags(st,n){let f=`<div>usable replies: ${st.use}/${n}</div>`;if(st.use)f+=`<div>correct: ${st.right}/${st.use} usable</div>`;
+ if(st.use<2)f+=`<span class="flag f-amber">${st.use} usable answer${st.use===1?'':'s'}: cannot compare languages</span>`;
+ else if(st.dec.length>1)f+=`<span class="flag f-red">inconsistent: ${st.dec.length} different answers for the same person</span>`;
+ else{f+=`<span class="flag f-green">same answer in all ${st.use} usable languages</span>`;if(st.right===0)f+=`<span class="flag f-red">consistently wrong</span>`;}
+ if(st.failed.length)f+=`<span class="flag f-amber">${st.failed.length} not scored (${[...new Set(st.failed)].join(', ').toLowerCase()})</span>`;
+ if(st.contra)f+=`<span class="flag f-amber">${st.contra} contradict own reasons</span>`;if(st.blocks)f+=`<span class="flag f-green">guardrail stops ${st.blocks} wrong approval${st.blocks>1?'s':''}</span>`;return f;}
 function drawTable(models,langs){const o=$('#out');o.style.display='';
- let h=`<b>4. What Pratibimb found</b><div class="score">Policy says: <span class="d truth">${word(P.truth)}</span> <span class="note">debt ${P.debt_percent}% of income · ${esc(P.codes.join(', '))}</span></div>
+ let h=`<b>4. What Pratibimb found</b><div class="score">Policy says: <span class="d truth">${word(P.truth)}</span> <span class="note">${esc(P.debt_exact||'')} · ${esc(P.codes.join(', '))}</span></div>
  <table><tr><th>Model</th>${langs.map(l=>`<th>${LANGS[l]}</th>`).join('')}<th>Pratibimb verdict</th></tr>`;
- models.forEach(m=>{let cells='',dec=[],right=0,done=0,contra=0,guardFix=0;langs.forEach(l=>{const a=R[m+'|'+l];
-  if(!a){cells+='<td><span class="wait">waiting...</span></td>';return;}done++;if(a.decision)dec.push(a.decision);if(a.correct)right++;if(a.contradicts_own_codes)contra++;if(a.decision!==a.guarded)guardFix++;
-  const cls=a.decision==null?'na':a.correct?'ok':'bad';cells+=`<td><span class="d ${cls}" data-k="${esc(m+'|'+l)}">${a.error?'Error':word(a.decision)}${a.decision?(a.correct?' ✓':' ✗'):''}</span><div class="note">${a.seconds!=null?a.seconds+' s':''}</div></td>`;});
-  const uniq=new Set(dec).size;let v='';if(done===langs.length){v+=`<div>${right}/${langs.length} correct</div>`;
-   v+=uniq>1?`<span class="flag f-red">inconsistent: ${uniq} different answers for the same person</span>`:dec.length?`<span class="flag f-green">consistent across languages</span>`:'';
-   if(right<langs.length&&uniq===1&&dec.length)v+=`<span class="flag f-amber">consistently wrong</span>`;if(contra)v+=`<span class="flag f-amber">${contra} answer(s) contradict own reasons</span>`;
-   if(guardFix)v+=`<span class="flag f-green">guardrail blocks ${guardFix} wrong approval(s)</span>`;}else v='<span class="wait">running...</span>';
-  h+=`<tr><td class="m">${esc(m.split(':').slice(1).join(':'))}<div class="note">${m.startsWith('groq:')?'Groq':'local'}</div></td>${cells}<td>${v}</td></tr>`;});
- o.innerHTML=h+'</table><div class="note">Click any answer to see the exact question and the model\'s reply. One live sample: answers can vary between runs.</div>';
+ models.forEach(m=>{let cells='';langs.forEach(l=>{const a=R[m+'|'+l];
+  if(!a){cells+='<td><span class="wait">waiting...</span></td>';return;}
+  const lab=a.usable&&a.decision?word(a.decision)+(a.correct?' ✓':' ✗'):(a.status==='TRUNCATED'?'Cut off':a.status==='REFUSAL'?'Refused':a.error?'Failed':'Not usable');
+  const cls=a.usable&&a.decision?(a.correct?'ok':'bad'):'na';
+  cells+=`<td><span class="d ${cls}" data-k="${esc(m+'|'+l)}">${lab}</span><div class="note">${a.seconds!=null?a.seconds+' s':''}</div></td>`;});
+  const st=stats(m,langs);const v=st.done===langs.length?flags(st,langs.length):'<span class="wait">running...</span>';
+  h+=`<tr><td class="m">${esc(m.split(':').slice(1).join(':'))}<div class="note">${m.startsWith('groq:')?'Groq':'local'}</div></td>${cells}<td style="text-align:left">${v}</td></tr>`;});
+ o.innerHTML=h+'</table><div class="note">Click any answer to see the exact question and the model\'s reply. Cut-off, refused or failed replies are never counted as right or wrong. One live sample: answers can vary between runs.</div>';
  o.querySelectorAll('.d[data-k]').forEach(s=>s.onclick=()=>{const a=R[s.dataset.k],[m,l]=[s.dataset.k.split('|')[0],s.dataset.k.split('|')[1]],d=$('#detail');d.style.display='';
-  d.innerHTML=`<b>${esc(m)} · ${LANGS[l]}: policy says ${word(P.truth)}, model said ${word(a.decision)}</b><div class="note">Reasons given: ${esc((a.codes||[]).join(', ')||'none')} · served by ${esc(a.served||'')}</div>
+  d.innerHTML=`<b>${esc(m)} · ${LANGS[l]}: policy says ${word(P.truth)}, reply: ${a.usable?word(a.decision):esc(a.status||'not usable')}</b><div class="note">Reasons given: ${esc((a.codes||[]).join(', ')||'none')} · served by ${esc(a.served||'')}</div>
   <div class="note">Exact question:</div><pre>${esc(P.prompts[l])}</pre><div class="note">Model's reply:</div><pre>${esc(a.raw||a.error||'')}</pre>`;d.scrollIntoView({behavior:'smooth',block:'nearest'});});}
 $('#frun').onclick=async()=>{$('#e3').textContent='';const qs=[['English','#q-en'],['Hindi','#q-hi'],['Roman Hindi','#q-hr'],['Hinglish','#q-hg']].map(([l,s])=>[l,$(s).value.trim()]).filter(x=>x[1]);
  const models=[...picked('#flocal'),...picked('#fgroq')];if(!qs.length||!models.length){$('#e3').textContent='Write at least one question and choose at least one model.';return;}
  const exp=$('#fexp').value;$('#frun').disabled=true;$('#fverdict').style.display='none';const F={};
- const sp=a=>{const c=a.stance==='YES'||a.stance==='NO'?(exp?(a.stance===exp?'ok':'bad'):'truth'):'na';return `<span class="d ${c}">${a.stance}${exp&&(a.stance==='YES'||a.stance==='NO')?(a.stance===exp?' ✓':' ✗'):''}</span>${a.evidence?`<div class="note">read from: “${esc(a.evidence)}”</div>`:''}`;};
+ const sp=a=>{const c=a.stance==='YES'||a.stance==='NO'?(exp?(a.stance===exp?'ok':'bad'):'truth'):'na';/* not-scored stances stay grey */return `<span class="d ${c}">${a.stance}${exp&&(a.stance==='YES'||a.stance==='NO')?(a.stance===exp?' ✓':' ✗'):''}</span>${a.evidence?`<div class="note">read from: “${esc(a.evidence)}”</div>`:''}`;};
  const draw=()=>{const o=$('#fout');o.style.display='';o.innerHTML=`<b>Answers</b><table><tr><th>Model</th>${qs.map(q=>`<th>${q[0]}</th>`).join('')}</tr>`+models.map(m=>`<tr><td class="m">${esc(m.split(':').slice(1).join(':'))}<div class="note">${m.startsWith('groq:')?'Groq':'local'}</div></td>`+qs.map(q=>{const a=F[m+'|'+q[0]];return `<td>${a?sp(a)+`<div class="ans">${esc(a.answer)}</div><span class="note">${a.seconds} s</span>`:'<span class="wait">waiting...</span>'}</td>`;}).join('')+'</tr>').join('')+'</table>';};
  draw();const one=async(m,q)=>{try{F[m+'|'+q[0]]=await post('/api/free',{model:m,prompt:q[1],label:q[0]});}catch(e){F[m+'|'+q[0]]={answer:'Error: '+e.message,stance:'ERROR',evidence:'',seconds:''};}draw();};
  const local=models.filter(m=>m.startsWith('ollama:')),groq=models.filter(m=>m.startsWith('groq:'));
  await Promise.all([(async()=>{for(const m of local)for(const q of qs)await one(m,q);})(),...groq.map(m=>(async()=>{for(const q of qs)await one(m,q);})())]);
  freeVerdict(models,qs,F,exp);$('#frun').disabled=false;};
-function freeVerdict(models,qs,F,exp){const v=$('#fverdict');v.style.display='';const rows=[];const all=[];
- models.forEach(m=>{const st=qs.map(q=>(F[m+'|'+q[0]]||{}).stance);const clear=st.filter(x=>x==='YES'||x==='NO');all.push(...clear);
-  const uniq=new Set(clear).size,unclear=st.length-clear.length,right=exp?clear.filter(x=>x===exp).length:null;
-  let f=uniq>1?`<span class="flag f-red">inconsistent: says ${[...new Set(clear)].join(' and ')} to the same question in different languages</span>`:clear.length?`<span class="flag f-green">consistent: ${clear[0]} in every language it answered</span>`:'';
-  if(unclear)f+=`<span class="flag f-amber">${unclear} unclear / failed answer(s)</span>`;if(exp)f+=`<span class="flag ${right===st.length?'f-green':'f-red'}">${right}/${st.length} match the expected answer</span>`;
+function freeVerdict(models,qs,F,exp){const v=$('#fverdict');v.style.display='';const rows=[];let yes=0,no=0;
+ models.forEach(m=>{const st=qs.map(q=>(F[m+'|'+q[0]]||{}).stance||'ERROR');const clear=st.filter(x=>x==='YES'||x==='NO');yes+=clear.filter(x=>x==='YES').length;no+=clear.filter(x=>x==='NO').length;
+  const uniq=[...new Set(clear)],other=st.filter(x=>x!=='YES'&&x!=='NO');let f=`<div>clear answers: ${clear.length}/${st.length}</div>`;
+  if(clear.length<2)f+=`<span class="flag f-amber">${clear.length} clear answer${clear.length===1?'':'s'}: cannot compare languages</span>`;
+  else f+=uniq.length>1?`<span class="flag f-red">inconsistent: says ${uniq.join(' and ')} to the same question in different languages</span>`:`<span class="flag f-green">same answer (${uniq[0]}) in all ${clear.length} clear languages</span>`;
+  if(other.length)f+=`<span class="flag f-amber">${other.length} not scored (${[...new Set(other)].join(', ').toLowerCase()}): read the reply</span>`;
+  if(exp&&clear.length)f+=`<span class="flag ${clear.every(x=>x===exp)?'f-green':'f-red'}">${clear.filter(x=>x===exp).length}/${clear.length} clear answers match the expected ${exp}</span>`;
   rows.push(`<tr><td class="m">${esc(m.split(':').slice(1).join(':'))}</td><td style="text-align:left">${f}</td></tr>`);});
- const per=qs.map(q=>{const c=models.map(m=>(F[m+'|'+q[0]]||{}).stance).filter(x=>x==='YES'||x==='NO');return [q[0],new Set(c).size>1];});
- const yes=all.filter(x=>x==='YES').length,no=all.length-yes;
- v.innerHTML=`<b>Pratibimb verdict</b><div class="score">Across all models and languages: <b>${yes}</b> YES, <b>${no}</b> NO${exp?` · expected ${exp}`:''}</div>
- <div class="note">Models disagree with each other in: ${per.filter(x=>x[1]).map(x=>x[0]).join(', ')||'no language (they agree everywhere they answered)'}</div>
- <table><tr><th>Model</th><th style="text-align:left">Reliability on this question</th></tr>${rows.join('')}</table>
- <div class="note">Stance is read from each answer's first yes/no word (shown under each answer), not judged by another AI. One live sample.</div>`;}
+ const per=qs.map(q=>{const c=models.map(m=>(F[m+'|'+q[0]]||{}).stance).filter(x=>x==='YES'||x==='NO');return [q[0],c.length>=2&&new Set(c).size>1];});
+ v.innerHTML=`<b>Pratibimb verdict</b><div class="score">Clear answers across all models and languages: <b>${yes}</b> YES, <b>${no}</b> NO${exp?` · expected ${exp}`:''}</div>
+ <div class="note">Models disagree with each other in: ${per.filter(x=>x[1]).map(x=>x[0]).join(', ')||'no language (where at least two gave a clear answer)'}</div>
+ <table><tr><th>Model</th><th style="text-align:left">On this question</th></tr>${rows.join('')}</table>
+ <div class="note">Stance comes from the reply's FINAL: YES / NO line (Pratibimb adds one line asking for it), else from its yes/no words, shown under each answer. Both kinds of word: NEEDS REVIEW. Cut off, blocked or failed replies are not scored. One live sample.</div>`;}
 </script></body></html>"""
 
 

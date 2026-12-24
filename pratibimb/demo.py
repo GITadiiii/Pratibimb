@@ -42,22 +42,34 @@ def _registrations(db) -> list[dict]:
             continue
         out.append({"rid": rid, "model": b["model_spec"], "model_id": b["config"]["model_id"],
                     "experiment": b["experiment"], "seed": b["discovery_seed"], "n": b["scenarios"],
-                    "namespace": b["namespace"], "served": sorted(b.get("served_models", {}))})
+                    "namespace": b["namespace"], "served": sorted(b.get("served_models", {})),
+                    "served_set": set(b.get("served_models", {})), "fingerprint": b.get("request_fingerprint", ""),
+                    "provenance": b.get("provenance", ""), "trials": b.get("trials", 1),
+                    "gen": {"temperature": b["config"]["temperature"], "max_tokens": b["config"]["max_tokens"]}})
     return out
 
 
-def _answers(db, namespace: str, model_id: str) -> dict:
-    rows = db.execute("SELECT variant_id, raw, model_id FROM responses WHERE namespace=? AND trial_id=0",
-                      (namespace,)).fetchall()
-    mine = {v: raw for v, raw, m in rows if m == model_id}
-    if not mine and len({m for _, _, m in rows}) == 1:     # one model in this namespace: its answers are this run's
-        mine = {v: raw for v, raw, _ in rows}
-    return mine
+def _answers(db, reg: dict, variants) -> dict:
+    """Each answer by the EXACT key of the registered request (namespace, model, settings, prompt, trial 0,
+    request fingerprint, provenance), served by a registered model version, without error or provider flag.
+    Anything else is 'evidence unavailable', never another run's or another model's answer."""
+    from .core.models import GenConfig
+    from .core.runner import ResponseCache
+    gen = GenConfig(**reg["gen"])
+    out = {}
+    for v in variants:
+        k = ResponseCache.key(reg["model_id"], gen, v.prompt, 0, reg["namespace"], reg["fingerprint"],
+                              reg["provenance"])
+        row = db.execute("SELECT raw, resolved_model, error, provider_flag FROM responses WHERE key=?",
+                         (k,)).fetchone()
+        if row and row[0] and not row[2] and not row[3] and (row[1] in reg["served_set"] or not reg["served_set"]):
+            out[v.variant_id] = row[0]
+    return out
 
 
-def _short(raw: str | None, limit: int = 700) -> str:
+def _short(raw: str | None, limit: int = 1500) -> str:
     raw = raw or ""
-    return raw if len(raw) <= limit else raw[:limit] + " ..."
+    return raw if len(raw) <= limit else raw[:limit] + " ... [preview shortened; the full reply is in the database]"
 
 
 def _codes(r) -> list[str]:
@@ -75,7 +87,7 @@ def boundary_data(db, regs: list[dict]) -> dict | None:
     exp = build_experiment("d", key[1], key[0])
     models = [{"key": r["model"], "label": r["model"].split(":", 1)[1], "version": ", ".join(
         s.split("@sha256:")[-1][:12] for s in r["served"]), "rid": r["rid"]} for r in runs]
-    raws = {r["model"]: _answers(db, r["namespace"], r["model_id"]) for r in runs}
+    raws = {r["model"]: _answers(db, r, exp.variants) for r in runs}
     cells: dict = {}
     for v in exp.variants:
         head, rule, k = ladder_of(v.scenario_id)
@@ -91,14 +103,17 @@ def boundary_data(db, regs: list[dict]) -> dict | None:
             r = verify(v, ModelResponse(raw=raw, model_id=m["key"])) if raw is not None else None
             pt["ans"].setdefault(m["key"], {})[rep] = {
                 "decision": r.decision if r is not None and r.status.value == "OK" else None,
-                "status": r.status.value if r is not None else "MISSING", "codes": _codes(r), "raw": _short(raw)}
+                "status": r.status.value if r is not None else "EVIDENCE UNAVAILABLE", "codes": _codes(r),
+                "raw": _short(raw) if raw is not None else "(evidence unavailable: no answer matches the registered "
+                                                             "request exactly)"}
     heads = sorted(cells)
     profiles = {}
     for v in exp.variants:
         h, rule, k = ladder_of(v.scenario_id)
         if rule == "credit" and k == len(LADDERS["credit"][0]) - 1 and v.spec.rep.value == "en":
             profiles[h] = v.scenario["profile"]
-    return {"seed": key[0], "n": key[1], "models": models,
+    other = [{"model": r["model"], "seed": r["seed"], "n": r["n"], "rid": r["rid"]} for r in d if r not in runs]
+    return {"seed": key[0], "n": key[1], "models": models, "other_designs": other,
             "applicants": [{"id": h, "label": f"Applicant {i + 1}", "profile": profiles.get(h)}
                            for i, h in enumerate(heads)],
             "cells": {h: {rule: [cells[h][rule][k] for k in sorted(cells[h][rule])] for rule in cells[h]}
@@ -111,7 +126,7 @@ def fixes_data(db, regs: list[dict]) -> dict | None:
         return None
     r0 = m[0]
     exp = build_experiment("m-checklist+validate", r0["n"], r0["seed"])
-    raws = _answers(db, r0["namespace"], r0["model_id"])
+    raws = _answers(db, r0, exp.variants)
     cells: dict = {}
     for v in exp.variants:
         head, rule, k = ladder_of(v.scenario_id)
@@ -144,7 +159,34 @@ def fixes_data(db, regs: list[dict]) -> dict | None:
                       for h in heads}}
 
 
+def verified_findings(cache: Path, folder: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    """Confirmed findings that pass the fingerprint's checks: registered, expected, integrity AND offline replay.
+    Returns (findings, not_counted, unregistered_runs)."""
+    import tempfile
+
+    from . import fingerprint as fp
+    regs = fp.load_registrations(Path(cache))
+    with tempfile.TemporaryDirectory(prefix="prt-demo-", ignore_cleanup_errors=True) as tmp:
+        snap = fp._snapshot(Path(cache), Path(tmp))
+        certs, rejected = fp.load_certificates(Path(folder), snap)
+        import gc
+        gc.collect()
+    board = fp.build(regs, certs, rejected, fp.unregistered_runs(Path(cache), regs))
+    out = []
+    for model, dims in board["models"].items():
+        for cell in dims.values():
+            for t in cell["tests"]:
+                for f in t["findings"]:
+                    if f["status"] == "CONFIRMED" and f["replay_verified"]:
+                        out.append({"id": f["certificate_id"], "model": model, "hypothesis": f["hypothesis"],
+                                    "class": f["class"], "label": f["label"], "headline": f["headline"],
+                                    "html": f"{f['certificate_id']}.html" if f["html"] else None,
+                                    "replay": f["replay"]})
+    return sorted(out, key=lambda c: c["id"]), board["rejected_certificates"], board["unregistered_runs"]
+
+
 def certificates(folder: Path) -> list[dict]:
+    """Unverified listing (kept for the preflight check's comparison). The page uses verified_findings()."""
     from .fingerprint import _classify
     from .replay import plain_headline
     out = []
@@ -280,6 +322,24 @@ function drawF() {
 """
 
 
+def _notes(data: dict) -> str:
+    e = html.escape
+    items = []
+    b = data.get("boundary") or {}
+    for o in b.get("other_designs", []):
+        items.append(f"{e(o['model'])}: boundary run with {o['n']} applicants (seed {o['seed']}) uses a different "
+                     f"design, so it is not in the side-by-side table; see the fingerprint.")
+    for u in data.get("pending_runs", []):
+        items.append(f"{e(u['model'])} · {e(u['namespace'])}: {u['answers']} answers saved, not registered yet "
+                     f"(pilot or still running): not evidence, not in this comparison.")
+    for r in data.get("not_counted", []):
+        items.append(f"Certificate {e(r['certificate_id'])} not shown: {e(r['reason'])}")
+    if not items:
+        return ""
+    return ("<section><h2>Not in this comparison</h2><ul class='note'>" +
+            "".join(f"<li>{i}</li>" for i in items) + "</ul></section>")
+
+
 def render(data: dict, cert_href: str) -> str:
     e = html.escape
     certs = data["certificates"]
@@ -305,7 +365,7 @@ unedited; the policy column is computed exactly from the bank's rules. Synthetic
 <div class="big"><div><b>{fails}</b>failures confirmed on fresh applicants (rules ignored, language gaps)</div>
 <div><b>{fixed} / {broke}</b>fix effects confirmed: helped / made something worse</div><div><b>{len(b['models']) if b else 0}</b>AI models,
 same applicants ({e(models)})</div></div></header><main>
-<section><h2>1. The failure</h2><p class="sub">Pick an applicant and a rule. Each row moves the applicant's number across
+{_notes(data)}<section><h2>1. The failure</h2><p class="sub">Pick an applicant and a rule. Each row moves the applicant's number across
 the policy's limit. Red is a wrong decision. Click any answer to read the exact question and the model's reply.</p>
 <div class="bar"><select id="b-app"></select><span id="b-rules"></span></div>
 <table id="b-table"></table><div class="key"><span id="b-score"></span></div><div class="panel" id="b-detail"></div>
@@ -319,7 +379,8 @@ trusting it. The guardrail only blocks approvals that break the debt limit; it n
 <section><h2>3. The evidence</h2><p class="sub">Every claim above is backed by a Break Certificate: found in one set of
 applicants, registered in advance, then repeated on fresh applicants. Anyone can replay it offline from the saved
 answers.</p><div class="cards">{card}</div></section>
-<p class="note">Built from saved answers only (no live model calls). Results are for these synthetic scenarios and these
+<p class="note">Every finding shown passed its integrity check and offline replay against the experiment database.
+Built from saved answers only (no live model calls). Results are for these synthetic scenarios and these
 model versions; they do not show that every model fails.</p></main>
 <script type="application/json" id="data">{blob}</script><script>{_JS}</script></body></html>"""
 
@@ -329,9 +390,11 @@ def build_demo(cache: Path, certs_dir: Path) -> dict:
     try:
         regs = _registrations(db)
         data = {"boundary": boundary_data(db, regs), "fixes": fixes_data(db, regs),
-                "certificates": certificates(certs_dir), "rules": RULE_TITLE, "short": RULE_SHORT, "lang": LANG}
+                "rules": RULE_TITLE, "short": RULE_SHORT, "lang": LANG}
     finally:
         db.close()
+    found, not_counted, pending = verified_findings(Path(cache), Path(certs_dir))
+    data.update(certificates=found, not_counted=not_counted, pending_runs=pending)
     return data
 
 

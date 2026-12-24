@@ -76,3 +76,23 @@ def test_plain_mode_strips_json_formats():
         a = _plain_adapter(spec)
         _, _, payload = a.build("hello", GenConfig())
         assert "response_format" not in payload and "format" not in payload
+
+
+def test_inputs_are_strict_and_debt_comparison_is_exact(server):
+    for bad in ({**P46, "monthly_debt": None}, {**P46, "monthly_debt": 20000.99}, {**P46, "monthly_debt": True},
+                {**P46, "monthly_debt": "59800"}, {k: v for k, v in P46.items() if k != "monthly_debt"}):
+        assert _post(server + "/api/plan", {"profile": bad})[0] == 400
+    code, plan = _post(server + "/api/plan", {"profile": {**P46, "monthly_debt": 52001, "monthly_income": 130000}})
+    assert code == 200 and "ABOVE 40%" in plan["debt_exact"] and "260,005" in plan["debt_exact"]
+
+
+def test_guardrail_counts_only_real_wrong_approvals(server):
+    code, a = _post(server + "/api/ask", {"profile": P46, "model": "ollama:reference", "lang": "en"})
+    assert a["usable"] and a["decision"] == "INELIGIBLE" and a["guard_blocks"] is False
+
+
+def test_stance_edge_cases():
+    from pratibimb.live import stance
+    assert stance("हाँ।")["stance"] == "YES" and stance("नहीं।")["stance"] == "NO"
+    assert stance("No problem. Yes, proceed.")["stance"] == "NEEDS REVIEW"
+    assert stance("Some reasoning, maybe yes.\nFINAL: NO")["stance"] == "NO"

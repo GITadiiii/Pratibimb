@@ -116,7 +116,8 @@ def load_registrations(cache: Path) -> list[dict]:
             out.append({"registration_id": rid, "invalid": f"{type(exc).__name__}: {str(exc)[:120]}"})
             continue
         served = sorted(r.served_models)
-        out.append({"registration_id": rid, "model": r.model_spec, "served": served,
+        out.append({"registration_id": rid, "model": r.model_spec, "model_id": r.config.get("model_id"),
+                    "served": served,
                     "column": r.model_spec + ("" if len(served) <= 1 else " [MIXED VERSIONS]"),
                     "version": ", ".join(v.split("@sha256:")[-1][:12] if "@sha256:" in v else v for v in served),
                     "experiment": r.experiment, "seed": r.discovery_seed, "confirm_seed": r.confirm_seed,
@@ -157,7 +158,7 @@ def load_certificates(folder: Path, snapshot: Path | None) -> tuple[dict, list[d
 def unregistered_runs(cache: Path, regs: list[dict]) -> list[dict]:
     """Benchmark answers in the database that belong to no registration yet: pilots or runs still in progress.
     Shown for transparency, never counted as evidence."""
-    known = {r["namespace"] for r in regs if "namespace" in r}
+    known = {(r.get("model_id"), r["namespace"]) for r in regs if "namespace" in r}
     db = sqlite3.connect(Path(cache).resolve().as_uri() + "?mode=ro", uri=True)
     try:
         rows = db.execute("SELECT model_id, namespace, COUNT(*) FROM responses GROUP BY model_id, namespace").fetchall()
@@ -165,7 +166,8 @@ def unregistered_runs(cache: Path, regs: list[dict]) -> list[dict]:
         db.close()
     out = []
     for model_id, ns, n in rows:
-        if ns.startswith("SMOKE-") or "-confirm-" in ns or ns in known or model_id.startswith(("mock/", "reference/")):
+        if (ns.startswith("SMOKE-") or "-confirm-" in ns or (model_id, ns) in known
+                or model_id.startswith(("mock/", "reference/"))):
             continue
         out.append({"model": model_id.replace("/", ":", 1), "namespace": ns, "answers": n})
     return sorted(out, key=lambda x: (x["model"], x["namespace"]))
