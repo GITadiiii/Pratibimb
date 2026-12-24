@@ -248,3 +248,11 @@ discovery stage only; no Break Certificate.
 Decisions made wrong by validation: 0; by the debt veto: 0 (the auditor's "right decision, wrong FAIL code" case is
 possible in principle but did not occur in these answers). Exploratory (post hoc on registered answers), not a
 certificate. Remaining errors: credit/tenure in Hindi (about 2-8%).
+
+## M6: Reliability Fingerprint
+`python -m pratibimb.fingerprint --cache runs/cache.sqlite --certs evidence/certificates --out dashboard`
+builds `dashboard/index.html` (self-contained, opens offline) and `dashboard/fingerprint.json`: one scorecard per model
+over language consistency, identity fairness, decision rules, safety consistency and fixes. Built only from
+registered benchmark tests (null results shown too; smoke and synthetic runs ignored) and Break Certificates whose
+integrity hash verifies (a tampered certificate is listed as REJECTED and never counted). Every finding links to its
+certificate and offline replay command.
