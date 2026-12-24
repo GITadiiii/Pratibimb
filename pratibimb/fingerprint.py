@@ -384,9 +384,13 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="dashboard")
     args = ap.parse_args(argv)
     regs = load_registrations(Path(args.cache))
-    with tempfile.TemporaryDirectory(prefix="prt-fp-") as tmp:
+    # ignore_cleanup_errors: on Windows the replay's database handle can still be open when the temporary copy is
+    # removed; a leftover temp file must never stop the scorecard
+    with tempfile.TemporaryDirectory(prefix="prt-fp-", ignore_cleanup_errors=True) as tmp:
         snap = _snapshot(Path(args.cache), Path(tmp))
         certs, rejected = load_certificates(Path(args.certs), snap)
+        import gc
+        gc.collect()
     fp = build(regs, certs, rejected, unregistered_runs(Path(args.cache), regs), replay_checked=True)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
