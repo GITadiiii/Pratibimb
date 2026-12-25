@@ -1,0 +1,3 @@
+# The evidence manifest covers exact bytes. No conversion on Windows, macOS or Linux.
+results/** -text
+results/answers.sqlite binary

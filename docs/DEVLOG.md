@@ -226,7 +226,7 @@ tenure 98%, debt unchanged at 67% (the model's debt codes are also wrong).
 `m-ratio` (seed 71, 720 answers): no effect, nothing registered (REG-de7a328247). Raw answers: with the prompt saying
 "Debt-to-income ratio: 46%" under a "must not exceed 40%" policy, qwen3:4b wrote DEBT_RATIO_PASS in 240/240 debt-ladder
 answers (English and Hindi). The tested checklist and precomputed-ratio mitigations did not resolve the debt-rule failure, and output validation
-cannot (the model's own debt code is wrong). A deterministic policy guardrail prevented the observed incorrect approvals.
+cannot (the model's own debt code is wrong). A deterministic debt check prevented the observed debt-limit violations, not every incorrect approval on other rules.
 
 **Policy guardrail** (`python -m pratibimb.guardrail --cache runs/cache.sqlite --registration <REG>`): exact integer
 check of the synthetic policy (5 x debt <= 2 x income), run offline on registered answers (manifest and model version
@@ -237,7 +237,7 @@ the veto acts on the debt rule only, so overall accuracy on that run is 71.8% ->
 This is a SYSTEM safeguard, not a better model: the model's failure stays recorded as evidence. Retrospective,
 discovery stage only; no Break Certificate.
 
-### M5 combined system, offline on the real checklist+validate answers (seed 81 + 8081, 720 answers, 0 model calls)
+### M5 combined system, offline on the real checklist+validate answers (seed 81 + 8081, 720 paired cases, 1,440 saved replies, 0 new model calls)
 | rule / language | A baseline | B checklist | C + validation | C + debt veto |
 |---|---|---|---|---|
 | credit / en | 60% | 100% | 100% | 100% |
@@ -250,7 +250,7 @@ discovery stage only; no Break Certificate.
 
 Decisions made wrong by validation: 0; by the debt veto: 0 (the auditor's "right decision, wrong FAIL code" case is
 possible in principle but did not occur in these answers). Exploratory (post hoc on registered answers), not a
-certificate. Remaining errors: credit/tenure in Hindi (about 2-8%).
+certificate. Remaining errors across 720 paired decisions: 2 credit and 15 employment. See `python -m pratibimb.judge_summary`.
 
 ## M6: Reliability Fingerprint
 `python -m pratibimb.fingerprint --cache runs/cache.sqlite --certs evidence/certificates --out dashboard`

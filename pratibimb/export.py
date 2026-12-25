@@ -27,6 +27,7 @@ import tempfile
 from pathlib import Path
 
 from . import demo
+from .portable import offline_command, proof_html
 from . import fingerprint as fp
 
 DEMO_KINDS = ("d", "m-checklist+validate")
@@ -140,14 +141,15 @@ def export(cache: Path, certs: Path, out: Path) -> dict:
         db.close()
     (out / "certificates").mkdir(parents=True)
     for cid in sorted(confirmed):
-        for ext in (".json", ".html"):
-            shutil.copy2(certs / (cid + ext), out / "certificates" / (cid + ext))
+        js = out / "certificates" / (cid + ".json")
+        shutil.copy2(certs / js.name, js)
+        js.with_suffix(".html").write_text(proof_html(json.loads(js.read_bytes())), encoding="utf-8", newline="\n")
     counts = _copy_answers(cache, out / "answers.sqlite", need)
     data = demo.build_demo(out / "answers.sqlite", out / "certificates")
     for c in data["certificates"]:
-        c["replay"] = f"python -m pratibimb.replay results/certificates/{c['id']}.json --cache results/answers.sqlite"
+        c["replay"] = offline_command(c["id"])
     (out / "demo").mkdir()
-    (out / "demo" / "index.html").write_text(demo.render(data, "../certificates"), encoding="utf-8")
+    (out / "demo" / "index.html").write_text(demo.render(data, "../certificates"), encoding="utf-8", newline="\n")
     with tempfile.TemporaryDirectory(prefix="prt-export-", ignore_cleanup_errors=True) as tmp:
         snap = fp._snapshot(out / "answers.sqlite", Path(tmp))
         regs2 = fp.load_registrations(snap)
@@ -155,11 +157,11 @@ def export(cache: Path, certs: Path, out: Path) -> dict:
         board = fp.build(regs2, ok, bad, [], replay_checked=True)
         gc.collect()
     (out / "dashboard").mkdir()
-    (out / "dashboard" / "index.html").write_text(fp.render_html(board, "../certificates"), encoding="utf-8")
-    (out / "VERIFY.md").write_text(_verify_md(confirmed, counts), encoding="utf-8")
+    (out / "dashboard" / "index.html").write_text(fp.render_html(board, "../certificates", packaged=True), encoding="utf-8", newline="\n")
+    (out / "VERIFY.md").write_text(_verify_md(confirmed, counts), encoding="utf-8", newline="\n")
     files = {p.relative_to(out).as_posix(): _sha(p) for p in sorted(out.rglob("*")) if p.is_file()}
     (out / "manifest.json").write_text(json.dumps({"confirmed": dict(sorted(confirmed.items())), "rows": counts,
-                                                   "files": files}, indent=1), encoding="utf-8")
+                                                   "files": files}, indent=1), encoding="utf-8", newline="\n")
     problems = verify(out)
     if problems:
         raise RuntimeError("export failed its own verification: " + "; ".join(problems[:5]))

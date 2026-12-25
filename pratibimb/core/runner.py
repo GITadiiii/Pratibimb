@@ -31,7 +31,14 @@ from .verifier import Verified, verify
 
 
 class ResponseCache:
-    def __init__(self, path: str | Path = ":memory:"):
+    def __init__(self, path: str | Path = ":memory:", *, read_only: bool = False):
+        if read_only:
+            # Replaying evidence must not create, migrate or update a database.
+            self.db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True,
+                                      check_same_thread=False, timeout=30, isolation_level=None)
+            self.lock = threading.Lock()
+            self.db.execute("BEGIN")  # all reads see the same state until closed
+            return
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False, timeout=30, isolation_level=None)
@@ -92,6 +99,13 @@ class ResponseCache:
     def load_registration(self, rid: str) -> str | None:
         with self.lock:
             row = self.db.execute("SELECT body FROM registrations WHERE registration_id=?", (rid,)).fetchone()
+        return row[0] if row else None
+
+    def discovery_owner(self, discovery_key: str) -> str | None:
+        """A verifier checks an existing lock. It must never create a missing one."""
+        with self.lock:
+            row = self.db.execute("SELECT registration_id FROM discovery_locks WHERE discovery_key=?",
+                                  (discovery_key,)).fetchone()
         return row[0] if row else None
 
     def lock_discovery(self, discovery_key: str, rid: str) -> str:

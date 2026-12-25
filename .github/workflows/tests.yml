@@ -10,3 +10,10 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+      - name: Verify the evidence that judges actually download
+        run: python -m pratibimb.export --verify results
+      - name: Rehearse a single judge replay, then check that no evidence bytes changed
+        run: |
+          python -m pratibimb.replay results/certificates/PRT-BND-9fe9a21f.json --cache results/answers.sqlite
+          python -m pratibimb.judge_summary
+          git diff --exit-code -- results

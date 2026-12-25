@@ -133,8 +133,15 @@ def page_matches(json_path: Path) -> bool:
     page = Path(json_path).with_suffix(".html")
     try:
         c = json.loads(Path(json_path).read_text(encoding="utf-8"))
-        return page.is_file() and page.read_text(encoding="utf-8").replace("\r\n", "\n") == \
-            render_html(c).replace("\r\n", "\n")
+        if not page.is_file():
+            return False
+        actual = page.read_text(encoding="utf-8")
+        if actual == render_html(c).replace("\r\n", "\n"):
+            return True
+        if (page.parent.parent / "answers.sqlite").is_file():
+            from .portable import proof_html
+            return actual == proof_html(c).replace("\r\n", "\n")
+        return False
     except Exception:  # noqa: BLE001
         return False
 
@@ -314,7 +321,8 @@ def _pill(dim: str, cell: dict) -> str:
     return " ".join(parts)
 
 
-def render_html(fp: dict, cert_href: str = "../evidence/certificates") -> str:
+def render_html(fp: dict, cert_href: str = "../evidence/certificates", *, packaged: bool = False) -> str:
+    from .portable import offline_command
     e = html.escape
     models = sorted(fp["models"])
     versions = {}
@@ -350,7 +358,7 @@ def render_html(fp: dict, cert_href: str = "../evidence/certificates") -> str:
                            "<span class='pill warn'>replay not checked</span>")
                     fs.append(f"<div class='f'><span class='pill {cls_css.get(f['class'], 'none')}'>"
                               f"{e(f['label'])}</span> {link} {ver}<div>{e(f['headline'] or '')}</div>"
-                              f"<div class='meta'>replay: <code>{e(f['replay'] or '')}</code></div></div>")
+                              f"<div class='meta'>replay: <code>{e(offline_command(f['certificate_id']) if packaged else (f['replay'] or ''))}</code></div></div>")
                 for x in t["missing"]:
                     fs.append(f"<div class='f'><span class='pill warn'>awaiting confirmation / evidence missing"
                               f"</span> {e(x['certificate_id'])} · {e(x['hypothesis'])}"

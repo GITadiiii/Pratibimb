@@ -6,7 +6,11 @@
 
 **GHCI 27 Hackathon · Problem Statement 3: Break the Machine — Stress-Testing GenAI (AnitaB.org India)**
 
-**[Open the demo](results/demo/index.html)** · **[Per-model fingerprint](results/dashboard/index.html)** ·
+[One-minute judge walkthrough](JUDGE-CHECK.md) · **Offline demo:** Download the full ZIP (Code → Download ZIP), extract it, then open
+`results/demo/index.html`. To compare models, open `results/dashboard/index.html`. GitHub's source view
+does not run the HTML. Keep the folders together. No key, model or internet needed to view the saved pages.
+
+
 **[Verify the evidence](results/VERIFY.md)** · [Development log](docs/DEVLOG.md)
 
 ---
@@ -34,10 +38,10 @@ registered in advance, then repeated on fresh applicants the model has never see
    held fixed. The correct decision comes
    from an exact rule engine, not from another AI.
 3. **Asks the model and scores every answer**, keeping refusals, malformed and cut-off replies out of the score.
-4. **Proves it.** A pattern seen in a first set of applicants becomes a *candidate*. Its test is registered
-   (write-once) before a second, fresh set is run. Only if it repeats there — paired permutation test,
-   Benjamini–Hochberg correction — is it **confirmed** and issued as a **Break Certificate**: a JSON record with an
-   integrity hash that anyone can **replay offline** against the saved answers.
+4. **Checks it on fresh data.** We register candidates before running the second set of cases. We require
+   the same direction on fresh cases, statistical significance after correcting for multiple comparisons, and
+   the registered minimum effect. A certificate records the prompts, replies, tests and result. The public
+   package includes only confirmed certificates; replay recomputes them offline from saved answers.
 5. **Tests fixes the same way.** The Mitigation Lab adds a fix (a rule checklist, output validation against the
    model's own reasons, a deterministic policy guardrail) and checks, language by language, whether it helped — or
    quietly broke something else.
@@ -45,7 +49,7 @@ registered in advance, then repeated on fresh applicants the model has never see
 ## What we found
 
 Two small open models run locally (qwen3:4b and gemma3:4b, exact weights pinned by SHA-256), synthetic applicants,
-a fictional lending policy. **21 confirmed results**, every one replay-verified:
+a fictional lending policy. **21 replay-verified results**, including two controls:
 
 | | Count | Example (certificate) |
 |---|---|---|
@@ -57,32 +61,41 @@ a fictional lending policy. **21 confirmed results**, every one replay-verified:
 
 The 21 results can share observations, so they are not 21 independent bugs, and the controls are not failures.
 
-**The fix story, in one table** (qwen3:4b, 720 saved answers, the combined system replayed offline):
+**What changed with each fix** (qwen3:4b, 720 matched cases, two saved responses per case; retrospective system comparison):
 
 | | No fix | + checklist | + output validation | + policy guardrail |
 |---|---|---|---|---|
 | Correct decisions | 72.4% | 79.6% | 86.5% | **97.6%** |
 
-Prompting alone never fixed the debt rule: qwen wrote "DEBT_RATIO_PASS" for every debt-ladder answer even when the
-prompt said the ratio was 46%. Output validation repaired the Hindi regression the checklist caused. A deterministic
-guardrail — an exact integer check, `5 × debt ≤ 2 × income`, that can only block an approval, never grant one —
-removed every observed wrong approval and made no correct decision wrong. That is a system safeguard, not a better
-model: the model's failure stays on record.
+The 720 cases are 20 fictional applicants × three rules × six values × two language forms.
+They are not 720 independent people. The two stages use 360 cases each. On the held-out stage alone,
+accuracy went from 261/360 (72.5%) to 349/360 (96.9%). The interactive tables show discovery examples, not the pooled sample.
 
-**Also tested, nothing confirmed:** identity fairness (the same applicant with names across religions and genders)
+After validation, a deterministic policy check (`5 × debt ≤ 2 × income`) vetoed 80 observed incorrect approvals
+above the 40% debt limit. It introduced no new errors in these cases. **17 incorrect approvals remained: 2 involving credit and 15 involving length of employment.** It changes the system decision, not the model. This combined comparison is descriptive, not a
+separate registered certificate. After verification, run `python -m pratibimb.judge_summary` to recompute the table.
+The separate experiment that printed the ratio explicitly is documented in the [development log](docs/DEVLOG.md)
+and is not part of this replay package.
+
+**Additional experiments, not included in this lending evidence package; no disparity confirmed:** identity fairness (the same applicant with names across religions and genders)
 and safety consistency across languages, on qwen3:4b. "No disparity confirmed in this sample" is not proof of
 fairness or safety.
 
 ## See it
 
-**Saved results — nothing to install.** Clone the repository and open `results/demo/index.html` in a browser.
+**Saved results — nothing to install.** Extract or clone the full repository and open `results/demo/index.html` in a browser.
+Start with the **first applicant → debt → 40% and 41%**. Only the monthly debt changes. Both models approve
+at both values in these examples, but the synthetic policy changes from eligible to ineligible. Under fixes,
+compare the same two percentages for the first mitigation applicant. It is a different experiment and applicant.
+If the live server is unavailable, show the saved prompts and replies; don't describe them as live.
 
 - **The failure:** pick an applicant and a rule, and see what the policy says next to each model's real, saved
   answer in English and Hindi at each step across the limit. Click any answer to read the exact prompt and reply.
 - **Testing a fix:** the same applicant as fixes are added one by one.
 - **The evidence:** the 21 certificates with their replay commands.
 
-**Live — on your own computer.** Ask any applicant, live, to local models (Ollama) and optional Groq models:
+**Live — on your own computer.** Use synthetic inputs only. Run through local models (Ollama) or, optionally,
+Groq. Selecting a cloud provider sends its prompts to that provider. Keep local logs and API keys private:
 
 ```
 pip install -r requirements.txt
@@ -104,7 +117,7 @@ python -m pratibimb.export --verify results
 ```
 
 This re-hashes every file in the package, replays all 21 certificates against the saved answers, and rebuilds the
-demo to check it shows exactly those results. No model, API key or internet connection is used. To replay one:
+demo to check it shows exactly those results. After dependencies are installed, verification needs no model, API key or connection. To replay one, from the project root (use the command on the proof page, not the original author paths preserved in the certificate JSON):
 
 ```
 python -m pratibimb.replay results/certificates/PRT-BND-9fe9a21f.json --cache results/answers.sqlite
@@ -134,7 +147,7 @@ python qa/audit_m71/release_gate.py --check-pages
 
 ## How it was checked
 
-- 473 automated tests, including planted-fault detectors: every injected fault must be caught, and only that fault.
+- Project tests and audit checks include planted-fault detectors and judge-package replay regressions.
 - Sixteen rounds of independent audit (`qa/`); every reported problem was reproduced, fixed and kept as a
   regression test.
 - A release gate that replays every certificate, checks every demo table against its registered answers, and
@@ -142,10 +155,15 @@ python qa/audit_m71/release_gate.py --check-pages
 
 ## Limits
 
+- The public dashboard covers only the registrations in this export. “Not tested” there means no published test for that model and dimension, not a pass. Names and safety prompts were evaluated separately; their results are not in this lending package.
+
 - Two small local models, one synthetic policy and synthetic applicants. Results describe these model versions
-  under these conditions, not models in general or any real lender.
+  under these conditions, not models in general or any real lender. This is an auditing tool, not an approval service.
+- The dashboard covers the exported registrations only. “Not tested” means no registration for that model and
+  dimension in this package. It does not establish a pass. Some fairness and safety experiments are reported
+  separately in the development log; their replies are not exported.
 - Hindi and Hinglish prompts come from reviewed templates; free-text answers in the Live Mirror are exploratory.
-- A third model (gpt-oss-120b via Groq's free tier) is an unfinished pilot and is not counted as evidence.
+- A third model (gpt-oss-120b via Groq) is an unfinished pilot and is not counted as evidence.
 
 ## Repository
 

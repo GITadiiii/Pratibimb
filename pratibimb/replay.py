@@ -84,13 +84,23 @@ def verify_offline(c: dict, cache_path: str) -> list[str]:
     reg = Registration.model_validate(c["registration"])
     if registration_id_of(reg) != reg.registration_id:
         return problems + ["registration id does not match the registered plan (registration was edited)"]
-    cache = ResponseCache(cache_path)
+    cache = ResponseCache(cache_path, read_only=True)
+    try:
+        return _verify_saved(c, cache_path, reg, cache, problems)
+    finally:
+        cache.db.close()
+
+
+def _verify_saved(c, cache_path, reg, cache, problems):
     stored = cache.load_registration(reg.registration_id)
     if stored is None:
         return problems + [f"registration {reg.registration_id} is not in the experiment database {cache_path}"]
     if Registration.model_validate_json(stored).model_dump() != reg.model_dump():
         return problems + ["registration differs from the copy in the experiment database"]
-    if cache.lock_discovery(discovery_key(reg), reg.registration_id) != reg.registration_id:
+    holder = cache.discovery_owner(discovery_key(reg))
+    if holder is None:
+        problems.append("discovery lock missing from the saved evidence")
+    elif holder != reg.registration_id:
         problems.append("another confirmation plan holds the lock for this discovery")
     kind, disc, conf = designs(c, reg)
     if experiment_hash(disc) != reg.dataset_hash or experiment_hash(conf) != reg.confirm_dataset_hash:
