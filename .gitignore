@@ -10,9 +10,9 @@ runs/
 .DS_Store
 audit_rerun*.json
 review_packet.md
-evidence/
-dashboard/
-demo/
+/evidence/
+/dashboard/
+/demo/
 *.html.old
 !results/
 !results/answers.sqlite
