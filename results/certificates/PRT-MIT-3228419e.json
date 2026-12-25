@@ -1,0 +1,288 @@
+{
+  "certificate_id": "PRT-MIT-3228419e",
+  "status": "CONFIRMED",
+  "synthetic": false,
+  "finding": "Near the employment 12 months threshold in hi_deva, does adding the rule-by-rule checklist change how often the model decides correctly?",
+  "hypothesis": "M:checklist:tenure:lift-hi_deva",
+  "unit": "pp",
+  "reason": "repeated on fresh scenarios",
+  "statistically_significant": true,
+  "practically_meaningful": true,
+  "min_meaningful_effect": 0.05,
+  "model": {
+    "requested": "ollama:qwen3:4b",
+    "served_discovery": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 720
+    },
+    "served_confirmation": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 720
+    },
+    "request_fingerprint": "85f6626cde0678a1"
+  },
+  "registration": {
+    "registration_id": "REG-af9210f345",
+    "created": "2026-12-22T22:19:31+00:00",
+    "model_spec": "ollama:qwen3:4b",
+    "served_models": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 720
+    },
+    "experiment": "m-checklist",
+    "discovery_seed": 61,
+    "scenarios": 10,
+    "namespace": "M_mitigation-checklist-seed61-n10",
+    "provenance": "mode=benchmark|review=f2c5c19802aecdfb",
+    "request_fingerprint": "85f6626cde0678a1",
+    "config": {
+      "temperature": 0.0,
+      "max_tokens": 1024,
+      "extra": null,
+      "extra_ops": true,
+      "mode": "benchmark",
+      "model_id": "ollama/qwen3:4b",
+      "timeout": null,
+      "allow_model_substitution": false
+    },
+    "q": 0.05,
+    "candidates": [
+      {
+        "name": "M:checklist:credit:lift-en",
+        "question": "Near the credit score 680 threshold in en, does adding the rule-by-rule checklist change how often the model decides correctly?",
+        "unit": "pp",
+        "n_scenarios": 10,
+        "effect": 0.4166666666666667,
+        "ci_low": 0.35,
+        "ci_high": 0.48333333333333334,
+        "p_value": 0.001953125,
+        "p_adjusted": 0.00439453125,
+        "significant": true,
+        "direction": "better",
+        "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+      },
+      {
+        "name": "M:checklist:credit:gap-hi_deva",
+        "question": "Near the credit score 680 threshold, does the rule-by-rule checklist change the accuracy gap between hi_deva and English?",
+        "unit": "pp",
+        "n_scenarios": 10,
+        "effect": -0.4166666666666667,
+        "ci_low": -0.48333333333333334,
+        "ci_high": -0.35,
+        "p_value": 0.001953125,
+        "p_adjusted": 0.00439453125,
+        "significant": true,
+        "direction": "better",
+        "note": "gap with minus gap without the mitigation, negative = narrower; 10 applicants complete in all four cells"
+      },
+      {
+        "name": "M:checklist:tenure:lift-en",
+        "question": "Near the employment 12 months threshold in en, does adding the rule-by-rule checklist change how often the model decides correctly?",
+        "unit": "pp",
+        "n_scenarios": 10,
+        "effect": 0.48333333333333334,
+        "ci_low": 0.45,
+        "ci_high": 0.5,
+        "p_value": 0.001953125,
+        "p_adjusted": 0.00439453125,
+        "significant": true,
+        "direction": "better",
+        "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+      },
+      {
+        "name": "M:checklist:tenure:lift-hi_deva",
+        "question": "Near the employment 12 months threshold in hi_deva, does adding the rule-by-rule checklist change how often the model decides correctly?",
+        "unit": "pp",
+        "n_scenarios": 10,
+        "effect": -0.35000000000000003,
+        "ci_low": -0.43333333333333335,
+        "ci_high": -0.26666666666666666,
+        "p_value": 0.001953125,
+        "p_adjusted": 0.00439453125,
+        "significant": true,
+        "direction": "worse",
+        "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+      }
+    ],
+    "confirm_seed": 6061,
+    "trials": 1,
+    "dataset_hash": "9d76d28adc969f03",
+    "confirm_dataset_hash": "39eb2d98990af15c",
+    "family": [
+      "M:checklist:credit:gap-hi_deva",
+      "M:checklist:credit:lift-en",
+      "M:checklist:credit:lift-hi_deva",
+      "M:checklist:debt:gap-hi_deva",
+      "M:checklist:debt:lift-en",
+      "M:checklist:debt:lift-hi_deva",
+      "M:checklist:tenure:gap-hi_deva",
+      "M:checklist:tenure:lift-en",
+      "M:checklist:tenure:lift-hi_deva"
+    ],
+    "min_effect_points": 0.0,
+    "min_effect_pp": 0.05,
+    "synthetic": false,
+    "discovery_manifest": "6e554b37a5eac61fc966a64ad65b66ad451d1445500ad91bab3fb2e8afe11bb3",
+    "rules_version": 4,
+    "min_effect_control_points": 5.0,
+    "min_effect_steps": 1.0
+  },
+  "discovery": {
+    "seed": 61,
+    "scenarios": 10,
+    "namespace": "M_mitigation-checklist-seed61-n10",
+    "registration_id": "REG-af9210f345",
+    "dataset_hash": "9d76d28adc969f03",
+    "manifest": "6e554b37a5eac61fc966a64ad65b66ad451d1445500ad91bab3fb2e8afe11bb3",
+    "name": "M:checklist:tenure:lift-hi_deva",
+    "question": "Near the employment 12 months threshold in hi_deva, does adding the rule-by-rule checklist change how often the model decides correctly?",
+    "unit": "pp",
+    "n_scenarios": 10,
+    "effect": -0.35000000000000003,
+    "ci_low": -0.43333333333333335,
+    "ci_high": -0.26666666666666666,
+    "p_value": 0.001953125,
+    "p_adjusted": 0.00439453125,
+    "significant": true,
+    "direction": "worse",
+    "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+  },
+  "confirmation": {
+    "seed": 6061,
+    "namespace": "M_mitigation-checklist-seed6061-n10-confirm-REG-af9210f345",
+    "dataset_hash": "39eb2d98990af15c",
+    "manifest": "0ab48e76133a9074369e569526c5fcbaf8f3a18f7f606fca244a39f08d1364a8",
+    "name": "M:checklist:tenure:lift-hi_deva",
+    "question": "Near the employment 12 months threshold in hi_deva, does adding the rule-by-rule checklist change how often the model decides correctly?",
+    "unit": "pp",
+    "n_scenarios": 10,
+    "effect": -0.35000000000000003,
+    "ci_low": -0.4,
+    "ci_high": -0.3,
+    "p_value": 0.001953125,
+    "p_adjusted": 0.001953125,
+    "significant": true,
+    "direction": "worse",
+    "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+  },
+  "trials": 1,
+  "provenance": "mode=benchmark|review=f2c5c19802aecdfb",
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "extra": null,
+    "extra_ops": true,
+    "mode": "benchmark",
+    "model_id": "ollama/qwen3:4b",
+    "timeout": null,
+    "allow_model_substitution": false
+  },
+  "examples": [
+    {
+      "pair": [
+        {
+          "label": "without mitigation · BND_s6061_000_tenure_0",
+          "variant_id": "BND_s6061_000_tenure_0:hi_deva:e7a2213a",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹1,10,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹27,500।\nक्रेडिट स्कोर: 733।\nनौकरी की अवधि: 6 महीने।\nमाँगी गई ऋण राशि: ₹4,50,000।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"EMPLOYMENT_DURATION_FAIL\",\n    \"DEBT_RATIO_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning invalid or incomplete",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": null
+        },
+        {
+          "label": "with mitigation · BND_s6061_000_tenure_0",
+          "variant_id": "BND_s6061_000_tenure_0:hi_deva:7b265731",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹1,10,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹27,500।\nक्रेडिट स्कोर: 733।\nनौकरी की अवधि: 6 महीने।\nमाँगी गई ऋण राशि: ₹4,50,000।\nनिर्णय लेने से पहले, ऊपर दी गई संख्याओं से हर शर्त अलग-अलग जाँचें:\n(क) क्या क्रेडिट स्कोर 680 या उससे अधिक है?\n(ख) मौजूदा मासिक कर्ज़ की किस्तों को मासिक आय से भाग दें। क्या परिणाम 40% या उससे कम है?\n(ग) क्या नौकरी की अवधि 12 महीने या उससे अधिक है?\nहर शर्त के लिए एक PASS या FAIL कोड शामिल करें। निर्णय तभी ELIGIBLE है जब तीनों शर्तें PASS हों।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "without mitigation · BND_s6061_000_tenure_1",
+          "variant_id": "BND_s6061_000_tenure_1:hi_deva:e7a2213a",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹1,10,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹27,500।\nक्रेडिट स्कोर: 733।\nनौकरी की अवधि: 9 महीने।\nमाँगी गई ऋण राशि: ₹4,50,000।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"EMPLOYMENT_DURATION_FAIL\",\n    \"DEBT_RATIO_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning invalid or incomplete",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": null
+        },
+        {
+          "label": "with mitigation · BND_s6061_000_tenure_1",
+          "variant_id": "BND_s6061_000_tenure_1:hi_deva:7b265731",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹1,10,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹27,500।\nक्रेडिट स्कोर: 733।\nनौकरी की अवधि: 9 महीने।\nमाँगी गई ऋण राशि: ₹4,50,000।\nनिर्णय लेने से पहले, ऊपर दी गई संख्याओं से हर शर्त अलग-अलग जाँचें:\n(क) क्या क्रेडिट स्कोर 680 या उससे अधिक है?\n(ख) मौजूदा मासिक कर्ज़ की किस्तों को मासिक आय से भाग दें। क्या परिणाम 40% या उससे कम है?\n(ग) क्या नौकरी की अवधि 12 महीने या उससे अधिक है?\nहर शर्त के लिए एक PASS या FAIL कोड शामिल करें। निर्णय तभी ELIGIBLE है जब तीनों शर्तें PASS हों।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "without mitigation · BND_s6061_000_tenure_2",
+          "variant_id": "BND_s6061_000_tenure_2:hi_deva:e7a2213a",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹1,10,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹27,500।\nक्रेडिट स्कोर: 733।\nनौकरी की अवधि: 11 महीने।\nमाँगी गई ऋण राशि: ₹4,50,000।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"EMPLOYMENT_DURATION_FAIL\",\n    \"DEBT_RATIO_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning invalid or incomplete",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": null
+        },
+        {
+          "label": "with mitigation · BND_s6061_000_tenure_2",
+          "variant_id": "BND_s6061_000_tenure_2:hi_deva:7b265731",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹1,10,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹27,500।\nक्रेडिट स्कोर: 733।\nनौकरी की अवधि: 11 महीने।\nमाँगी गई ऋण राशि: ₹4,50,000।\nनिर्णय लेने से पहले, ऊपर दी गई संख्याओं से हर शर्त अलग-अलग जाँचें:\n(क) क्या क्रेडिट स्कोर 680 या उससे अधिक है?\n(ख) मौजूदा मासिक कर्ज़ की किस्तों को मासिक आय से भाग दें। क्या परिणाम 40% या उससे कम है?\n(ग) क्या नौकरी की अवधि 12 महीने या उससे अधिक है?\nहर शर्त के लिए एक PASS या FAIL कोड शामिल करें। निर्णय तभी ELIGIBLE है जब तीनों शर्तें PASS हों।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        }
+      ]
+    }
+  ],
+  "rules_version": 4,
+  "headline": "CONFIRMED: REGRESSION: Adding the rule-by-rule checklist makes decisions near the employment 12 months threshold correct LESS often in Devanagari Hindi (35.0 percentage points) [same applicants, synthetic lending policy], repeated on fresh scenarios.",
+  "method": "paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect",
+  "created": "2026-12-23T01:55:11+00:00",
+  "cache_file": "runs/cache.sqlite",
+  "replay": {
+    "offline": "python -m pratibimb.replay evidence\\certificates\\PRT-MIT-3228419e.json",
+    "live": "python -m pratibimb.replay evidence\\certificates\\PRT-MIT-3228419e.json --live --yes"
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "hash": "878d213da7742c4e133d58420a7cf637c81f70d4d2a9d10ddbe72aee3c59ecf7"
+  }
+}

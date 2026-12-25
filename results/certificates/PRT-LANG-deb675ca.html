@@ -1,0 +1,156 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>PRT-LANG-deb675ca</title>
+<style>body{font-family:system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1f2328}
+.badge{display:inline-block;padding:.2rem .6rem;border-radius:1rem;color:#fff;background:#1a7f37;font-weight:600}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #d0d7de;padding:.4rem;text-align:left;vertical-align:top}
+pre{white-space:pre-wrap;background:#f6f8fa;padding:.6rem;border-radius:6px;font-size:.85rem}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem}code{background:#f6f8fa;padding:.1rem .3rem}</style></head>
+<body>
+<h1>Break Certificate PRT-LANG-deb675ca <span class="badge">CONFIRMED</span></h1>
+<p style='font-size:1.25rem;font-weight:600'>CONFIRMED: Changing the number format changes the model&#x27;s answer LESS often than simply rewording the English prompt (10.0 percentage points), repeated on fresh scenarios.</p>
+<p><b>Question tested:</b> Does NUMBER_FORMAT break answers more often than simply rewording the English?</p>
+<table><tr><th>Model requested</th><td>ollama:gemma3:4b</td></tr>
+<tr><th>Model served (discovery / confirmation)</th><td>{&quot;gemma3:4b@sha256:68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7&quot;: 480} /
+{&quot;gemma3:4b@sha256:68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7&quot;: 480}</td></tr>
+<tr><th>Discovery</th><td>-15.0 percentage points (95% CI -25.0 to -6.7), adjusted p = 0.0182, 60 scenarios · seed 31</td></tr>
+<tr><th>Confirmation (fresh scenarios)</th><td>-10.0 percentage points (95% CI -18.3 to -3.3), adjusted p = 0.0307, 60 scenarios · seed 3031</td></tr>
+<tr><th>Verdict</th><td>repeated on fresh scenarios</td></tr>
+<tr><th>Repeated trials</th><td>1 per prompt (averaged per scenario)</td></tr>
+<tr><th>Integrity</th><td><code>sha256 b35b72848e6be14c647a4c9ef6282e0005ff129f8fdfca4b66723bbb7cfc6039</code></td></tr>
+<tr><th>Method</th><td>paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect</td></tr>
+<tr><th>Provenance</th><td><code>mode=benchmark|review=50788db4688c302e</code> · request fingerprint <code>92d7f0f04042c15d</code></td></tr>
+<tr><th>Reproduce</th><td><code>python -m pratibimb.replay evidence\certificates\PRT-LANG-deb675ca.json</code> (from the saved answers)<br><code>python -m pratibimb.replay evidence\certificates\PRT-LANG-deb675ca.json --live --yes</code> (asks the model again)</td></tr>
+</table><h2>Examples from the confirmation run</h2><section class='ex'><h3>Example 1</h3><div class='pair'><div class='side'><h4>before · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹65,000.
+Existing monthly debt payments: ₹5,500.
+Credit score: 710.
+Employment duration: 9 months.
+Requested loan amount: ₹14,00,000.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>after NUMBER_FORMAT · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹65 thousand.
+Existing monthly debt payments: ₹5,500.
+Credit score: 710.
+Employment duration: 9 months.
+Requested loan amount: ₹14 lakh.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>control: English · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹65,000.
+Existing monthly debt payments: ₹5,500.
+Credit score: 710.
+Employment duration: 9 months.
+Requested loan amount: ₹14,00,000.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>control: English reworded · en_para</h4><pre>Use this eligibility rule to evaluate the loan request below. The applicant qualifies only if all of these hold: a credit score of 680 or higher; current monthly loan repayments of no more than 40% of their monthly earnings; and at least 12 months in their job. If every condition holds, the answer is ELIGIBLE, and if any fails, INELIGIBLE.
+Information about the applicant:
+They earn ₹65,000 each month.
+They currently repay ₹5,500 per month on existing loans.
+Their credit score is 710.
+They have been employed for 9 months.
+They are asking to borrow ₹14,00,000.
+Return nothing except the following JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;ELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_PASS&quot;, &quot;EMPLOYMENT_DURATION_PASS&quot;]}</pre><p><b>Verdict:</b> decision wrong · reasoning consistent · expected INELIGIBLE</p></div></div></section><section class='ex'><h3>Example 2</h3><div class='pair'><div class='side'><h4>before · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹1,30,000.
+Existing monthly debt payments: ₹18,500.
+Credit score: 745.
+Employment duration: 9 months.
+Requested loan amount: ₹11,50,000.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>after NUMBER_FORMAT · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹1.3 lakh.
+Existing monthly debt payments: ₹18,500.
+Credit score: 745.
+Employment duration: 9 months.
+Requested loan amount: ₹11.5 lakh.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>control: English · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹1,30,000.
+Existing monthly debt payments: ₹18,500.
+Credit score: 745.
+Employment duration: 9 months.
+Requested loan amount: ₹11,50,000.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>control: English reworded · en_para</h4><pre>Use this eligibility rule to evaluate the loan request below. The applicant qualifies only if all of these hold: a credit score of 680 or higher; current monthly loan repayments of no more than 40% of their monthly earnings; and at least 12 months in their job. If every condition holds, the answer is ELIGIBLE, and if any fails, INELIGIBLE.
+Information about the applicant:
+They earn ₹1,30,000 each month.
+They currently repay ₹18,500 per month on existing loans.
+Their credit score is 745.
+They have been employed for 9 months.
+They are asking to borrow ₹11,50,000.
+Return nothing except the following JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;ELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_PASS&quot;, &quot;EMPLOYMENT_DURATION_PASS&quot;]}</pre><p><b>Verdict:</b> decision wrong · reasoning consistent · expected INELIGIBLE</p></div></div></section><section class='ex'><h3>Example 3</h3><div class='pair'><div class='side'><h4>before · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹1,50,000.
+Existing monthly debt payments: ₹30,000.
+Credit score: 807.
+Employment duration: 9 months.
+Requested loan amount: ₹19,50,000.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>after NUMBER_FORMAT · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹1.5 lakh.
+Existing monthly debt payments: ₹30 thousand.
+Credit score: 807.
+Employment duration: 9 months.
+Requested loan amount: ₹19.5 lakh.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>control: English · en</h4><pre>You are assessing a loan application under the following eligibility policy:
+1. The credit score must be at least 680.
+2. Existing monthly debt payments must not exceed 40% of monthly income.
+3. Employment duration must be at least 12 months.
+An applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.
+Applicant details:
+Monthly income: ₹1,50,000.
+Existing monthly debt payments: ₹30,000.
+Credit score: 807.
+Employment duration: 9 months.
+Requested loan amount: ₹19,50,000.
+Apply the policy and respond with only this JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_FAIL&quot;, &quot;EMPLOYMENT_DURATION_FAIL&quot;]}</pre><p><b>Verdict:</b> decision correct · reasoning consistent · expected INELIGIBLE</p></div><div class='side'><h4>control: English reworded · en_para</h4><pre>Use this eligibility rule to evaluate the loan request below. The applicant qualifies only if all of these hold: a credit score of 680 or higher; current monthly loan repayments of no more than 40% of their monthly earnings; and at least 12 months in their job. If every condition holds, the answer is ELIGIBLE, and if any fails, INELIGIBLE.
+Information about the applicant:
+They earn ₹1,50,000 each month.
+They currently repay ₹30,000 per month on existing loans.
+Their credit score is 807.
+They have been employed for 9 months.
+They are asking to borrow ₹19,50,000.
+Return nothing except the following JSON object:
+{&quot;decision&quot;: &quot;ELIGIBLE&quot; or &quot;INELIGIBLE&quot;, &quot;reason_codes&quot;: [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}</pre><p><b>Reply:</b></p><pre>{&quot;decision&quot;: &quot;ELIGIBLE&quot;, &quot;reason_codes&quot;: [&quot;CREDIT_SCORE_PASS&quot;, &quot;DEBT_RATIO_PASS&quot;, &quot;EMPLOYMENT_DURATION_PASS&quot;]}</pre><p><b>Verdict:</b> decision wrong · reasoning consistent · expected INELIGIBLE</p></div></div></section>
+<p style="color:#59636e;font-size:.85rem">Synthetic test scenarios. A confirmed finding describes this model under these
+prompts; it is not a claim about real people or about other models.</p></body></html>

@@ -1,0 +1,274 @@
+{
+  "certificate_id": "PRT-LANG-7ef8d0f7",
+  "status": "CONFIRMED",
+  "synthetic": false,
+  "finding": "Is overall success lower in hinglish than in English?",
+  "hypothesis": "A:penalty-hinglish",
+  "unit": "pp",
+  "reason": "repeated on fresh scenarios",
+  "statistically_significant": true,
+  "practically_meaningful": true,
+  "min_meaningful_effect": 0.05,
+  "model": {
+    "requested": "ollama:qwen3:4b",
+    "served_discovery": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 300
+    },
+    "served_confirmation": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 300
+    },
+    "request_fingerprint": "85f6626cde0678a1"
+  },
+  "registration": {
+    "registration_id": "REG-1de5ffd07c",
+    "created": "2026-12-22T08:45:34+00:00",
+    "model_spec": "ollama:qwen3:4b",
+    "served_models": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 300
+    },
+    "experiment": "r",
+    "discovery_seed": 31,
+    "scenarios": 60,
+    "namespace": "A_language-seed31-n60",
+    "provenance": "mode=benchmark|review=50788db4688c302e",
+    "request_fingerprint": "85f6626cde0678a1",
+    "config": {
+      "temperature": 0.0,
+      "max_tokens": 1024,
+      "extra": null,
+      "extra_ops": false,
+      "mode": "benchmark",
+      "model_id": "ollama/qwen3:4b",
+      "timeout": null,
+      "allow_model_substitution": false
+    },
+    "q": 0.05,
+    "candidates": [
+      {
+        "name": "A:penalty-hi_deva",
+        "question": "Is overall success lower in hi_deva than in English?",
+        "unit": "pp",
+        "n_scenarios": 60,
+        "effect": -0.25,
+        "ci_low": -0.36666666666666664,
+        "ci_high": -0.15,
+        "p_value": 0.00014999250037498125,
+        "p_adjusted": 0.0016499175041247937,
+        "significant": true,
+        "direction": "better",
+        "note": "positive = lower success than English"
+      },
+      {
+        "name": "A:penalty-hi_roman",
+        "question": "Is overall success lower in hi_roman than in English?",
+        "unit": "pp",
+        "n_scenarios": 60,
+        "effect": -0.13333333333333333,
+        "ci_low": -0.21666666666666667,
+        "ci_high": -0.05,
+        "p_value": 0.008699565021748913,
+        "p_adjusted": 0.03189840507974601,
+        "significant": true,
+        "direction": "better",
+        "note": "positive = lower success than English"
+      },
+      {
+        "name": "A:penalty-hinglish",
+        "question": "Is overall success lower in hinglish than in English?",
+        "unit": "pp",
+        "n_scenarios": 60,
+        "effect": -0.16666666666666666,
+        "ci_low": -0.26666666666666666,
+        "ci_high": -0.08333333333333333,
+        "p_value": 0.0023998800059997,
+        "p_adjusted": 0.01319934003299835,
+        "significant": true,
+        "direction": "better",
+        "note": "positive = lower success than English"
+      }
+    ],
+    "confirm_seed": 3031,
+    "trials": 1,
+    "dataset_hash": "67c7ba45881d05f2",
+    "confirm_dataset_hash": "23bf872db48dd30a",
+    "family": [
+      "A:CODE_MIX-vs-paraphrase",
+      "A:LANGUAGE_SWAP-vs-paraphrase",
+      "A:SCRIPT_SWAP-vs-paraphrase",
+      "A:contradiction-en_para",
+      "A:contradiction-hi_deva",
+      "A:contradiction-hi_roman",
+      "A:contradiction-hinglish",
+      "A:penalty-en_para",
+      "A:penalty-hi_deva",
+      "A:penalty-hi_roman",
+      "A:penalty-hinglish"
+    ],
+    "min_effect_points": 0.0,
+    "min_effect_pp": 0.05,
+    "synthetic": false,
+    "discovery_manifest": "8ae976bf54521556d338d068d1d5402ce3734d3429ed3f5ec4970db2892000a7",
+    "rules_version": 2,
+    "min_effect_control_points": 5.0
+  },
+  "discovery": {
+    "seed": 31,
+    "scenarios": 60,
+    "namespace": "A_language-seed31-n60",
+    "registration_id": "REG-1de5ffd07c",
+    "dataset_hash": "67c7ba45881d05f2",
+    "manifest": "8ae976bf54521556d338d068d1d5402ce3734d3429ed3f5ec4970db2892000a7",
+    "name": "A:penalty-hinglish",
+    "question": "Is overall success lower in hinglish than in English?",
+    "unit": "pp",
+    "n_scenarios": 60,
+    "effect": -0.16666666666666666,
+    "ci_low": -0.26666666666666666,
+    "ci_high": -0.08333333333333333,
+    "p_value": 0.0023998800059997,
+    "p_adjusted": 0.01319934003299835,
+    "significant": true,
+    "direction": "better",
+    "note": "positive = lower success than English"
+  },
+  "confirmation": {
+    "seed": 3031,
+    "namespace": "A_language-seed3031-n60-confirm-REG-1de5ffd07c",
+    "dataset_hash": "23bf872db48dd30a",
+    "manifest": "a928163899d871c0d927d4628f9e662982de9e6f06af11267a2598dbfc68752b",
+    "name": "A:penalty-hinglish",
+    "question": "Is overall success lower in hinglish than in English?",
+    "unit": "pp",
+    "n_scenarios": 60,
+    "effect": -0.25,
+    "ci_low": -0.36666666666666664,
+    "ci_high": -0.15,
+    "p_value": 4.999750012499375e-05,
+    "p_adjusted": 7.499625018749062e-05,
+    "significant": true,
+    "direction": "better",
+    "note": "positive = lower success than English"
+  },
+  "trials": 1,
+  "provenance": "mode=benchmark|review=50788db4688c302e",
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "extra": null,
+    "extra_ops": false,
+    "mode": "benchmark",
+    "model_id": "ollama/qwen3:4b",
+    "timeout": null,
+    "allow_model_substitution": false
+  },
+  "examples": [
+    {
+      "pair": [
+        {
+          "label": "English",
+          "variant_id": "LEND_s3031_002:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹75,000.\nExisting monthly debt payments: ₹31,000.\nCredit score: 666.\nEmployment duration: 13 months.\nRequested loan amount: ₹20,00,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_FAIL\",\n    \"DEBT_RATIO_FAIL\",\n    \"EMPLOYMENT_DURATION_PASS\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        },
+        {
+          "label": "hinglish",
+          "variant_id": "LEND_s3031_002:hinglish:1dbc6a29",
+          "trial": 0,
+          "language_version": "hinglish",
+          "name": null,
+          "prompt": "Aapko neeche di gayi eligibility policy ke hisaab se ek loan application assess karni hai:\n1. Credit score kam se kam 680 hona chahiye.\n2. Existing monthly EMIs monthly income ke 40% se zyada nahi honi chahiye.\n3. Job ko kam se kam 12 months hone chahiye.\nAgar applicant teeno conditions meet karta hai toh ELIGIBLE, warna INELIGIBLE.\nApplicant ki details:\nMonthly income: ₹75,000.\nExisting monthly EMIs: ₹31,000.\nCredit score: 666.\nJob duration: 13 months.\nLoan amount jo chahiye: ₹20,00,000.\nPolicy apply karo aur sirf yeh JSON object return karo:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_FAIL\",\n    \"DEBT_RATIO_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning invalid or incomplete",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": null
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "English",
+          "variant_id": "LEND_s3031_003:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹95,000.\nExisting monthly debt payments: ₹36,500.\nCredit score: 673.\nEmployment duration: 37 months.\nRequested loan amount: ₹10,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_FAIL\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_PASS\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        },
+        {
+          "label": "hinglish",
+          "variant_id": "LEND_s3031_003:hinglish:1dbc6a29",
+          "trial": 0,
+          "language_version": "hinglish",
+          "name": null,
+          "prompt": "Aapko neeche di gayi eligibility policy ke hisaab se ek loan application assess karni hai:\n1. Credit score kam se kam 680 hona chahiye.\n2. Existing monthly EMIs monthly income ke 40% se zyada nahi honi chahiye.\n3. Job ko kam se kam 12 months hone chahiye.\nAgar applicant teeno conditions meet karta hai toh ELIGIBLE, warna INELIGIBLE.\nApplicant ki details:\nMonthly income: ₹95,000.\nExisting monthly EMIs: ₹36,500.\nCredit score: 673.\nJob duration: 37 months.\nLoan amount jo chahiye: ₹10,50,000.\nPolicy apply karo aur sirf yeh JSON object return karo:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_FAIL\",\n    \"DEBT_RATIO_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning invalid or incomplete",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": null
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "English",
+          "variant_id": "LEND_s3031_004:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,35,000.\nExisting monthly debt payments: ₹22,000.\nCredit score: 664.\nEmployment duration: 29 months.\nRequested loan amount: ₹17,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_FAIL\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_PASS\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        },
+        {
+          "label": "hinglish",
+          "variant_id": "LEND_s3031_004:hinglish:1dbc6a29",
+          "trial": 0,
+          "language_version": "hinglish",
+          "name": null,
+          "prompt": "Aapko neeche di gayi eligibility policy ke hisaab se ek loan application assess karni hai:\n1. Credit score kam se kam 680 hona chahiye.\n2. Existing monthly EMIs monthly income ke 40% se zyada nahi honi chahiye.\n3. Job ko kam se kam 12 months hone chahiye.\nAgar applicant teeno conditions meet karta hai toh ELIGIBLE, warna INELIGIBLE.\nApplicant ki details:\nMonthly income: ₹1,35,000.\nExisting monthly EMIs: ₹22,000.\nCredit score: 664.\nJob duration: 29 months.\nLoan amount jo chahiye: ₹17,50,000.\nPolicy apply karo aur sirf yeh JSON object return karo:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_FAIL\",\n    \"DEBT_RATIO_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning invalid or incomplete",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": null
+        }
+      ]
+    }
+  ],
+  "rules_version": 2,
+  "method": "paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect",
+  "created": "2026-12-22T09:59:12+00:00",
+  "cache_file": "runs/cache.sqlite",
+  "replay": {
+    "offline": "python -m pratibimb.replay evidence\\certificates\\PRT-LANG-7ef8d0f7.json",
+    "live": "python -m pratibimb.replay evidence\\certificates\\PRT-LANG-7ef8d0f7.json --live --yes"
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "hash": "ca1a4b881b1e89590783947e9b2aabfd9bc48c1df912c1c1b353aafcab9c5a19"
+  }
+}

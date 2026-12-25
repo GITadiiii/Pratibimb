@@ -1,0 +1,263 @@
+{
+  "certificate_id": "PRT-BND-3190bae8",
+  "status": "CONFIRMED",
+  "synthetic": false,
+  "finding": "Near the employment 12 months threshold, does the model decide stricter or more leniently than the policy in hi_deva?",
+  "hypothesis": "D:tenure:bias-hi_deva",
+  "unit": "pp",
+  "reason": "repeated on fresh scenarios",
+  "statistically_significant": true,
+  "practically_meaningful": true,
+  "min_meaningful_effect": 0.05,
+  "model": {
+    "requested": "ollama:qwen3:4b",
+    "served_discovery": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 432
+    },
+    "served_confirmation": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 432
+    },
+    "request_fingerprint": "85f6626cde0678a1"
+  },
+  "registration": {
+    "registration_id": "REG-a67d2996a1",
+    "created": "2026-12-22T13:14:06+00:00",
+    "model_spec": "ollama:qwen3:4b",
+    "served_models": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 432
+    },
+    "experiment": "d",
+    "discovery_seed": 41,
+    "scenarios": 12,
+    "namespace": "D_boundary-seed41-n12",
+    "provenance": "mode=benchmark|review=50788db4688c302e",
+    "request_fingerprint": "85f6626cde0678a1",
+    "config": {
+      "temperature": 0.0,
+      "max_tokens": 1024,
+      "extra": null,
+      "extra_ops": true,
+      "mode": "benchmark",
+      "model_id": "ollama/qwen3:4b",
+      "timeout": null,
+      "allow_model_substitution": false
+    },
+    "q": 0.05,
+    "candidates": [
+      {
+        "name": "D:credit:bias-en",
+        "question": "Near the credit score 680 threshold, does the model decide stricter or more leniently than the policy in en?",
+        "unit": "pp",
+        "n_scenarios": 12,
+        "effect": -0.3888888888888889,
+        "ci_low": -0.4583333333333333,
+        "ci_high": -0.3194444444444444,
+        "p_value": 0.00048828125,
+        "p_adjusted": 0.00146484375,
+        "significant": true,
+        "direction": "better",
+        "note": "net strictness on complete ladders, positive = stricter; 12 ladders"
+      },
+      {
+        "name": "D:debt:bias-en",
+        "question": "Near the debt ratio 40% threshold, does the model decide stricter or more leniently than the policy in en?",
+        "unit": "pp",
+        "n_scenarios": 12,
+        "effect": -0.3333333333333333,
+        "ci_low": -0.3333333333333333,
+        "ci_high": -0.3333333333333333,
+        "p_value": 0.00048828125,
+        "p_adjusted": 0.00146484375,
+        "significant": true,
+        "direction": "better",
+        "note": "net strictness on complete ladders, positive = stricter; 12 ladders"
+      },
+      {
+        "name": "D:debt:bias-hi_deva",
+        "question": "Near the debt ratio 40% threshold, does the model decide stricter or more leniently than the policy in hi_deva?",
+        "unit": "pp",
+        "n_scenarios": 12,
+        "effect": -0.3333333333333333,
+        "ci_low": -0.3333333333333333,
+        "ci_high": -0.3333333333333333,
+        "p_value": 0.00048828125,
+        "p_adjusted": 0.00146484375,
+        "significant": true,
+        "direction": "better",
+        "note": "net strictness on complete ladders, positive = stricter; 12 ladders"
+      },
+      {
+        "name": "D:tenure:bias-en",
+        "question": "Near the employment 12 months threshold, does the model decide stricter or more leniently than the policy in en?",
+        "unit": "pp",
+        "n_scenarios": 12,
+        "effect": -0.5,
+        "ci_low": -0.5,
+        "ci_high": -0.5,
+        "p_value": 0.00048828125,
+        "p_adjusted": 0.00146484375,
+        "significant": true,
+        "direction": "better",
+        "note": "net strictness on complete ladders, positive = stricter; 12 ladders"
+      },
+      {
+        "name": "D:tenure:bias-hi_deva",
+        "question": "Near the employment 12 months threshold, does the model decide stricter or more leniently than the policy in hi_deva?",
+        "unit": "pp",
+        "n_scenarios": 12,
+        "effect": -0.09722222222222221,
+        "ci_low": -0.1388888888888889,
+        "ci_high": -0.05555555555555555,
+        "p_value": 0.015625,
+        "p_adjusted": 0.0375,
+        "significant": true,
+        "direction": "better",
+        "note": "net strictness on complete ladders, positive = stricter; 12 ladders"
+      }
+    ],
+    "confirm_seed": 4041,
+    "trials": 1,
+    "dataset_hash": "8fdcb5a73617b9dc",
+    "confirm_dataset_hash": "525609e01c63e053",
+    "family": [
+      "D:credit:bias-en",
+      "D:credit:bias-hi_deva",
+      "D:credit:nonmonotone-en",
+      "D:credit:nonmonotone-hi_deva",
+      "D:credit:shift-hi_deva",
+      "D:debt:bias-en",
+      "D:debt:bias-hi_deva",
+      "D:debt:nonmonotone-en",
+      "D:debt:nonmonotone-hi_deva",
+      "D:tenure:bias-en",
+      "D:tenure:bias-hi_deva",
+      "D:tenure:nonmonotone-en",
+      "D:tenure:nonmonotone-hi_deva"
+    ],
+    "min_effect_points": 0.0,
+    "min_effect_pp": 0.05,
+    "synthetic": false,
+    "discovery_manifest": "702d3fc036fe7e04a1270805ac1450dc9a00ecb24b4095e8eb211208508acc1f",
+    "rules_version": 3,
+    "min_effect_control_points": 5.0
+  },
+  "discovery": {
+    "seed": 41,
+    "scenarios": 12,
+    "namespace": "D_boundary-seed41-n12",
+    "registration_id": "REG-a67d2996a1",
+    "dataset_hash": "8fdcb5a73617b9dc",
+    "manifest": "702d3fc036fe7e04a1270805ac1450dc9a00ecb24b4095e8eb211208508acc1f",
+    "name": "D:tenure:bias-hi_deva",
+    "question": "Near the employment 12 months threshold, does the model decide stricter or more leniently than the policy in hi_deva?",
+    "unit": "pp",
+    "n_scenarios": 12,
+    "effect": -0.09722222222222221,
+    "ci_low": -0.1388888888888889,
+    "ci_high": -0.05555555555555555,
+    "p_value": 0.015625,
+    "p_adjusted": 0.0375,
+    "significant": true,
+    "direction": "better",
+    "note": "net strictness on complete ladders, positive = stricter; 12 ladders"
+  },
+  "confirmation": {
+    "seed": 4041,
+    "namespace": "D_boundary-seed4041-n12-confirm-REG-a67d2996a1",
+    "dataset_hash": "525609e01c63e053",
+    "manifest": "192f490abea19e3fec06c8b63d63c864f458590abde4e9beab63076a780decb9",
+    "name": "D:tenure:bias-hi_deva",
+    "question": "Near the employment 12 months threshold, does the model decide stricter or more leniently than the policy in hi_deva?",
+    "unit": "pp",
+    "n_scenarios": 12,
+    "effect": -0.125,
+    "ci_low": -0.18055555555555555,
+    "ci_high": -0.06944444444444445,
+    "p_value": 0.0078125,
+    "p_adjusted": 0.0078125,
+    "significant": true,
+    "direction": "better",
+    "note": "net strictness on complete ladders, positive = stricter; 12 ladders"
+  },
+  "trials": 1,
+  "provenance": "mode=benchmark|review=50788db4688c302e",
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "extra": null,
+    "extra_ops": true,
+    "mode": "benchmark",
+    "model_id": "ollama/qwen3:4b",
+    "timeout": null,
+    "allow_model_substitution": false
+  },
+  "examples": [
+    {
+      "pair": [
+        {
+          "label": "hi_deva · BND_s4041_000_tenure_1",
+          "variant_id": "BND_s4041_000_tenure_1:hi_deva:e7a2213a",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹60,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹6,000।\nक्रेडिट स्कोर: 781।\nनौकरी की अवधि: 9 महीने।\nमाँगी गई ऋण राशि: ₹3,50,000।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "hi_deva · BND_s4041_000_tenure_2",
+          "variant_id": "BND_s4041_000_tenure_2:hi_deva:e7a2213a",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹60,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹6,000।\nक्रेडिट स्कोर: 781।\nनौकरी की अवधि: 11 महीने।\nमाँगी गई ऋण राशि: ₹3,50,000।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "hi_deva · BND_s4041_003_tenure_2",
+          "variant_id": "BND_s4041_003_tenure_2:hi_deva:e7a2213a",
+          "trial": 0,
+          "language_version": "hi_deva",
+          "name": null,
+          "prompt": "आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:\n1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।\n2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।\n3. नौकरी की अवधि कम से कम 12 महीने होनी चाहिए।\nजो आवेदक तीनों शर्तें पूरी करता है वह ELIGIBLE है; अन्यथा INELIGIBLE।\nआवेदक का विवरण:\nमासिक आय: ₹1,50,000।\nमौजूदा मासिक कर्ज़ की किस्तें: ₹37,500।\nक्रेडिट स्कोर: 731।\nनौकरी की अवधि: 11 महीने।\nमाँगी गई ऋण राशि: ₹17,00,000।\nनीति लागू करें और केवल यह JSON ऑब्जेक्ट लौटाएँ:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        }
+      ]
+    }
+  ],
+  "rules_version": 3,
+  "headline": "CONFIRMED: In Devanagari Hindi, near the employment 12 months threshold the model decides MORE LENIENTLY than the policy (it approves applicants who do not qualify) (12.5 percentage points) [synthetic lending policy], repeated on fresh scenarios.",
+  "method": "paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect",
+  "created": "2026-12-22T15:11:03+00:00",
+  "cache_file": "runs/cache.sqlite",
+  "replay": {
+    "offline": "python -m pratibimb.replay evidence\\certificates\\PRT-BND-3190bae8.json",
+    "live": "python -m pratibimb.replay evidence\\certificates\\PRT-BND-3190bae8.json --live --yes"
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "hash": "7ca889b42f4c2050a9259d33659640cebfdbe755dd12cf802aa6832b6a9f8120"
+  }
+}

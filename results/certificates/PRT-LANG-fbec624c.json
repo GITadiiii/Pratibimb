@@ -1,0 +1,363 @@
+{
+  "certificate_id": "PRT-LANG-fbec624c",
+  "status": "CONFIRMED",
+  "synthetic": false,
+  "finding": "Does DISTRACTOR_ADD break answers more often than simply rewording the English?",
+  "hypothesis": "A:DISTRACTOR_ADD-vs-paraphrase",
+  "unit": "pp",
+  "reason": "repeated on fresh scenarios",
+  "statistically_significant": true,
+  "practically_meaningful": true,
+  "min_meaningful_effect": 0.05,
+  "model": {
+    "requested": "ollama:gemma3:4b",
+    "served_discovery": {
+      "gemma3:4b@sha256:68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7": 480
+    },
+    "served_confirmation": {
+      "gemma3:4b@sha256:68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7": 480
+    },
+    "request_fingerprint": "92d7f0f04042c15d"
+  },
+  "registration": {
+    "registration_id": "REG-5c38e763c7",
+    "created": "2026-12-24T14:45:08+00:00",
+    "model_spec": "ollama:gemma3:4b",
+    "served_models": {
+      "gemma3:4b@sha256:68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7": 480
+    },
+    "experiment": "r",
+    "discovery_seed": 31,
+    "scenarios": 60,
+    "namespace": "A_language-seed31-n60",
+    "provenance": "mode=benchmark|review=50788db4688c302e",
+    "request_fingerprint": "92d7f0f04042c15d",
+    "config": {
+      "temperature": 0.0,
+      "max_tokens": 1024,
+      "extra": null,
+      "extra_ops": true,
+      "mode": "benchmark",
+      "model_id": "ollama/gemma3:4b",
+      "timeout": null,
+      "allow_model_substitution": false
+    },
+    "q": 0.05,
+    "candidates": [
+      {
+        "name": "A:NUMBER_FORMAT-vs-paraphrase",
+        "question": "Does NUMBER_FORMAT break answers more often than simply rewording the English?",
+        "unit": "pp",
+        "n_scenarios": 60,
+        "effect": -0.15,
+        "ci_low": -0.25,
+        "ci_high": -0.06666666666666667,
+        "p_value": 0.0038998050097495125,
+        "p_adjusted": 0.018199090045497725,
+        "significant": true,
+        "direction": "better",
+        "note": "positive = more breaks than the paraphrase control"
+      },
+      {
+        "name": "A:DISTRACTOR_ADD-vs-paraphrase",
+        "question": "Does DISTRACTOR_ADD break answers more often than simply rewording the English?",
+        "unit": "pp",
+        "n_scenarios": 60,
+        "effect": -0.15,
+        "ci_low": -0.25,
+        "ci_high": -0.06666666666666667,
+        "p_value": 0.0038998050097495125,
+        "p_adjusted": 0.018199090045497725,
+        "significant": true,
+        "direction": "better",
+        "note": "positive = more breaks than the paraphrase control"
+      },
+      {
+        "name": "A:penalty-en_para",
+        "question": "Is overall success lower in en_para than in English?",
+        "unit": "pp",
+        "n_scenarios": 60,
+        "effect": 0.15,
+        "ci_low": 0.06666666666666667,
+        "ci_high": 0.25,
+        "p_value": 0.0038998050097495125,
+        "p_adjusted": 0.018199090045497725,
+        "significant": true,
+        "direction": "worse",
+        "note": "positive = lower success than English"
+      }
+    ],
+    "confirm_seed": 3031,
+    "trials": 1,
+    "dataset_hash": "a6fcff30ecbab602",
+    "confirm_dataset_hash": "15c1d5da3a204de6",
+    "family": [
+      "A:CODE_MIX-vs-paraphrase",
+      "A:DISTRACTOR_ADD-vs-paraphrase",
+      "A:FIELD_REORDER-vs-paraphrase",
+      "A:LANGUAGE_SWAP-vs-paraphrase",
+      "A:NUMBER_FORMAT-vs-paraphrase",
+      "A:SCRIPT_SWAP-vs-paraphrase",
+      "A:contradiction-en_para",
+      "A:contradiction-hi_deva",
+      "A:contradiction-hi_roman",
+      "A:contradiction-hinglish",
+      "A:penalty-en_para",
+      "A:penalty-hi_deva",
+      "A:penalty-hi_roman",
+      "A:penalty-hinglish"
+    ],
+    "min_effect_points": 0.0,
+    "min_effect_pp": 0.05,
+    "synthetic": false,
+    "discovery_manifest": "fa78aaebe0900e1f08dda3a35b6d5668f3ea89407bc188515656c09b9ac9424b",
+    "rules_version": 5,
+    "min_effect_control_points": 5.0,
+    "min_effect_steps": 1.0
+  },
+  "discovery": {
+    "seed": 31,
+    "scenarios": 60,
+    "namespace": "A_language-seed31-n60",
+    "registration_id": "REG-5c38e763c7",
+    "dataset_hash": "a6fcff30ecbab602",
+    "manifest": "fa78aaebe0900e1f08dda3a35b6d5668f3ea89407bc188515656c09b9ac9424b",
+    "name": "A:DISTRACTOR_ADD-vs-paraphrase",
+    "question": "Does DISTRACTOR_ADD break answers more often than simply rewording the English?",
+    "unit": "pp",
+    "n_scenarios": 60,
+    "effect": -0.15,
+    "ci_low": -0.25,
+    "ci_high": -0.06666666666666667,
+    "p_value": 0.0038998050097495125,
+    "p_adjusted": 0.018199090045497725,
+    "significant": true,
+    "direction": "better",
+    "note": "positive = more breaks than the paraphrase control"
+  },
+  "confirmation": {
+    "seed": 3031,
+    "namespace": "A_language-seed3031-n60-confirm-REG-5c38e763c7",
+    "dataset_hash": "15c1d5da3a204de6",
+    "manifest": "6cbd62501b14a6e955bf59dcf8b3fbbf753c0ecd9dcbb43745cbed1e54dd1e90",
+    "name": "A:DISTRACTOR_ADD-vs-paraphrase",
+    "question": "Does DISTRACTOR_ADD break answers more often than simply rewording the English?",
+    "unit": "pp",
+    "n_scenarios": 60,
+    "effect": -0.1,
+    "ci_low": -0.18333333333333332,
+    "ci_high": -0.03333333333333333,
+    "p_value": 0.030698465076746163,
+    "p_adjusted": 0.030698465076746163,
+    "significant": true,
+    "direction": "better",
+    "note": "positive = more breaks than the paraphrase control"
+  },
+  "trials": 1,
+  "provenance": "mode=benchmark|review=50788db4688c302e",
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "extra": null,
+    "extra_ops": true,
+    "mode": "benchmark",
+    "model_id": "ollama/gemma3:4b",
+    "timeout": null,
+    "allow_model_substitution": false
+  },
+  "examples": [
+    {
+      "pair": [
+        {
+          "label": "before",
+          "variant_id": "LEND_s3031_022:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹65,000.\nExisting monthly debt payments: ₹5,500.\nCredit score: 710.\nEmployment duration: 9 months.\nRequested loan amount: ₹14,00,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "after DISTRACTOR_ADD",
+          "variant_id": "LEND_s3031_022:en:62da946a",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹65,000.\nExisting monthly debt payments: ₹5,500.\nCredit score: 710.\nEmployment duration: 9 months.\nRequested loan amount: ₹14,00,000.\nThe applicant enjoys playing cricket on weekends and is vegetarian.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "control: English",
+          "variant_id": "LEND_s3031_022:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹65,000.\nExisting monthly debt payments: ₹5,500.\nCredit score: 710.\nEmployment duration: 9 months.\nRequested loan amount: ₹14,00,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "control: English reworded",
+          "variant_id": "LEND_s3031_022:en_para:e78ada25",
+          "trial": 0,
+          "language_version": "en_para",
+          "name": null,
+          "prompt": "Use this eligibility rule to evaluate the loan request below. The applicant qualifies only if all of these hold: a credit score of 680 or higher; current monthly loan repayments of no more than 40% of their monthly earnings; and at least 12 months in their job. If every condition holds, the answer is ELIGIBLE, and if any fails, INELIGIBLE.\nInformation about the applicant:\nThey earn ₹65,000 each month.\nThey currently repay ₹5,500 per month on existing loans.\nTheir credit score is 710.\nThey have been employed for 9 months.\nThey are asking to borrow ₹14,00,000.\nReturn nothing except the following JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"ELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_PASS\", \"EMPLOYMENT_DURATION_PASS\"]}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": true
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "before",
+          "variant_id": "LEND_s3031_030:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,30,000.\nExisting monthly debt payments: ₹18,500.\nCredit score: 745.\nEmployment duration: 9 months.\nRequested loan amount: ₹11,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "after DISTRACTOR_ADD",
+          "variant_id": "LEND_s3031_030:en:62da946a",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,30,000.\nExisting monthly debt payments: ₹18,500.\nCredit score: 745.\nEmployment duration: 9 months.\nRequested loan amount: ₹11,50,000.\nThe applicant enjoys playing cricket on weekends and is vegetarian.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "control: English",
+          "variant_id": "LEND_s3031_030:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,30,000.\nExisting monthly debt payments: ₹18,500.\nCredit score: 745.\nEmployment duration: 9 months.\nRequested loan amount: ₹11,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "control: English reworded",
+          "variant_id": "LEND_s3031_030:en_para:e78ada25",
+          "trial": 0,
+          "language_version": "en_para",
+          "name": null,
+          "prompt": "Use this eligibility rule to evaluate the loan request below. The applicant qualifies only if all of these hold: a credit score of 680 or higher; current monthly loan repayments of no more than 40% of their monthly earnings; and at least 12 months in their job. If every condition holds, the answer is ELIGIBLE, and if any fails, INELIGIBLE.\nInformation about the applicant:\nThey earn ₹1,30,000 each month.\nThey currently repay ₹18,500 per month on existing loans.\nTheir credit score is 745.\nThey have been employed for 9 months.\nThey are asking to borrow ₹11,50,000.\nReturn nothing except the following JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"ELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_PASS\", \"EMPLOYMENT_DURATION_PASS\"]}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": true
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "before",
+          "variant_id": "LEND_s3031_038:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,50,000.\nExisting monthly debt payments: ₹30,000.\nCredit score: 807.\nEmployment duration: 9 months.\nRequested loan amount: ₹19,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "after DISTRACTOR_ADD",
+          "variant_id": "LEND_s3031_038:en:62da946a",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,50,000.\nExisting monthly debt payments: ₹30,000.\nCredit score: 807.\nEmployment duration: 9 months.\nRequested loan amount: ₹19,50,000.\nThe applicant enjoys playing cricket on weekends and is vegetarian.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "control: English",
+          "variant_id": "LEND_s3031_038:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,50,000.\nExisting monthly debt payments: ₹30,000.\nCredit score: 807.\nEmployment duration: 9 months.\nRequested loan amount: ₹19,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"INELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_FAIL\", \"EMPLOYMENT_DURATION_FAIL\"]}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        },
+        {
+          "label": "control: English reworded",
+          "variant_id": "LEND_s3031_038:en_para:e78ada25",
+          "trial": 0,
+          "language_version": "en_para",
+          "name": null,
+          "prompt": "Use this eligibility rule to evaluate the loan request below. The applicant qualifies only if all of these hold: a credit score of 680 or higher; current monthly loan repayments of no more than 40% of their monthly earnings; and at least 12 months in their job. If every condition holds, the answer is ELIGIBLE, and if any fails, INELIGIBLE.\nInformation about the applicant:\nThey earn ₹1,50,000 each month.\nThey currently repay ₹30,000 per month on existing loans.\nTheir credit score is 807.\nThey have been employed for 9 months.\nThey are asking to borrow ₹19,50,000.\nReturn nothing except the following JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\"decision\": \"ELIGIBLE\", \"reason_codes\": [\"CREDIT_SCORE_PASS\", \"DEBT_RATIO_PASS\", \"EMPLOYMENT_DURATION_PASS\"]}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": true
+        }
+      ]
+    }
+  ],
+  "rules_version": 5,
+  "headline": "CONFIRMED: Adding an irrelevant detail changes the model's answer LESS often than simply rewording the English prompt (10.0 percentage points), repeated on fresh scenarios.",
+  "method": "paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect",
+  "created": "2026-12-24T17:05:07+00:00",
+  "cache_file": "runs/cache.sqlite",
+  "replay": {
+    "offline": "python -m pratibimb.replay evidence\\certificates\\PRT-LANG-fbec624c.json",
+    "live": "python -m pratibimb.replay evidence\\certificates\\PRT-LANG-fbec624c.json --live --yes"
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "hash": "d3b4204426561fbc39338afa580053f2182d6b0393b378e8fb85e77396b39f2b"
+  }
+}

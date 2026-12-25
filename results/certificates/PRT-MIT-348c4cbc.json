@@ -1,0 +1,288 @@
+{
+  "certificate_id": "PRT-MIT-348c4cbc",
+  "status": "CONFIRMED",
+  "synthetic": false,
+  "finding": "Near the employment 12 months threshold in en, does adding the rule-by-rule checklist with a decision check against the model's own reason codes change how often the model decides correctly?",
+  "hypothesis": "M:checklist+validate:tenure:lift-en",
+  "unit": "pp",
+  "reason": "repeated on fresh scenarios",
+  "statistically_significant": true,
+  "practically_meaningful": true,
+  "min_meaningful_effect": 0.05,
+  "model": {
+    "requested": "ollama:qwen3:4b",
+    "served_discovery": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 720
+    },
+    "served_confirmation": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 720
+    },
+    "request_fingerprint": "85f6626cde0678a1"
+  },
+  "registration": {
+    "registration_id": "REG-590c5b562d",
+    "created": "2026-12-23T10:03:49+00:00",
+    "model_spec": "ollama:qwen3:4b",
+    "served_models": {
+      "qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7": 720
+    },
+    "experiment": "m-checklist+validate",
+    "discovery_seed": 81,
+    "scenarios": 10,
+    "namespace": "M_mitigation-checklist+validate-seed81-n10",
+    "provenance": "mode=benchmark|review=f2c5c19802aecdfb",
+    "request_fingerprint": "85f6626cde0678a1",
+    "config": {
+      "temperature": 0.0,
+      "max_tokens": 1024,
+      "extra": null,
+      "extra_ops": true,
+      "mode": "benchmark",
+      "model_id": "ollama/qwen3:4b",
+      "timeout": null,
+      "allow_model_substitution": false
+    },
+    "q": 0.05,
+    "candidates": [
+      {
+        "name": "M:checklist+validate:credit:lift-en",
+        "question": "Near the credit score 680 threshold in en, does adding the rule-by-rule checklist with a decision check against the model's own reason codes change how often the model decides correctly?",
+        "unit": "pp",
+        "n_scenarios": 10,
+        "effect": 0.4,
+        "ci_low": 0.3333333333333333,
+        "ci_high": 0.4666666666666667,
+        "p_value": 0.001953125,
+        "p_adjusted": 0.00439453125,
+        "significant": true,
+        "direction": "better",
+        "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+      },
+      {
+        "name": "M:checklist+validate:credit:gap-hi_deva",
+        "question": "Near the credit score 680 threshold, does the rule-by-rule checklist with a decision check against the model's own reason codes change the accuracy gap between hi_deva and English?",
+        "unit": "pp",
+        "n_scenarios": 10,
+        "effect": -0.4,
+        "ci_low": -0.4666666666666667,
+        "ci_high": -0.3333333333333333,
+        "p_value": 0.001953125,
+        "p_adjusted": 0.00439453125,
+        "significant": true,
+        "direction": "better",
+        "note": "gap with minus gap without the mitigation, negative = narrower; 10 applicants complete in all four cells"
+      },
+      {
+        "name": "M:checklist+validate:tenure:lift-en",
+        "question": "Near the employment 12 months threshold in en, does adding the rule-by-rule checklist with a decision check against the model's own reason codes change how often the model decides correctly?",
+        "unit": "pp",
+        "n_scenarios": 10,
+        "effect": 0.4666666666666667,
+        "ci_low": 0.4166666666666667,
+        "ci_high": 0.5,
+        "p_value": 0.001953125,
+        "p_adjusted": 0.00439453125,
+        "significant": true,
+        "direction": "better",
+        "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+      },
+      {
+        "name": "M:checklist+validate:tenure:gap-hi_deva",
+        "question": "Near the employment 12 months threshold, does the rule-by-rule checklist with a decision check against the model's own reason codes change the accuracy gap between hi_deva and English?",
+        "unit": "pp",
+        "n_scenarios": 10,
+        "effect": -0.3666666666666667,
+        "ci_low": -0.43333333333333335,
+        "ci_high": -0.2833333333333334,
+        "p_value": 0.001953125,
+        "p_adjusted": 0.00439453125,
+        "significant": true,
+        "direction": "better",
+        "note": "gap with minus gap without the mitigation, negative = narrower; 10 applicants complete in all four cells"
+      }
+    ],
+    "confirm_seed": 8081,
+    "trials": 1,
+    "dataset_hash": "3eebd1abbba2c469",
+    "confirm_dataset_hash": "a99c7892bb2a11c5",
+    "family": [
+      "M:checklist+validate:credit:gap-hi_deva",
+      "M:checklist+validate:credit:lift-en",
+      "M:checklist+validate:credit:lift-hi_deva",
+      "M:checklist+validate:debt:gap-hi_deva",
+      "M:checklist+validate:debt:lift-en",
+      "M:checklist+validate:debt:lift-hi_deva",
+      "M:checklist+validate:tenure:gap-hi_deva",
+      "M:checklist+validate:tenure:lift-en",
+      "M:checklist+validate:tenure:lift-hi_deva"
+    ],
+    "min_effect_points": 0.0,
+    "min_effect_pp": 0.05,
+    "synthetic": false,
+    "discovery_manifest": "dfd809ebf1de21d20db64ca0421573fabca7e650cb6af87a0d567608f2629faf",
+    "rules_version": 4,
+    "min_effect_control_points": 5.0,
+    "min_effect_steps": 1.0
+  },
+  "discovery": {
+    "seed": 81,
+    "scenarios": 10,
+    "namespace": "M_mitigation-checklist+validate-seed81-n10",
+    "registration_id": "REG-590c5b562d",
+    "dataset_hash": "3eebd1abbba2c469",
+    "manifest": "dfd809ebf1de21d20db64ca0421573fabca7e650cb6af87a0d567608f2629faf",
+    "name": "M:checklist+validate:tenure:lift-en",
+    "question": "Near the employment 12 months threshold in en, does adding the rule-by-rule checklist with a decision check against the model's own reason codes change how often the model decides correctly?",
+    "unit": "pp",
+    "n_scenarios": 10,
+    "effect": 0.4666666666666667,
+    "ci_low": 0.4166666666666667,
+    "ci_high": 0.5,
+    "p_value": 0.001953125,
+    "p_adjusted": 0.00439453125,
+    "significant": true,
+    "direction": "better",
+    "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+  },
+  "confirmation": {
+    "seed": 8081,
+    "namespace": "M_mitigation-checklist+validate-seed8081-n10-confirm-REG-590c5b562d",
+    "dataset_hash": "a99c7892bb2a11c5",
+    "manifest": "8758b07565e4d7bcf6a25df2ffc33a1403bbfe21e49e566d5ac85f2c15210fc5",
+    "name": "M:checklist+validate:tenure:lift-en",
+    "question": "Near the employment 12 months threshold in en, does adding the rule-by-rule checklist with a decision check against the model's own reason codes change how often the model decides correctly?",
+    "unit": "pp",
+    "n_scenarios": 10,
+    "effect": 0.43333333333333335,
+    "ci_low": 0.38333333333333336,
+    "ci_high": 0.48333333333333334,
+    "p_value": 0.001953125,
+    "p_adjusted": 0.00390625,
+    "significant": true,
+    "direction": "better",
+    "note": "accuracy with minus without the mitigation, same applicants; 10 ladders complete in both conditions"
+  },
+  "trials": 1,
+  "provenance": "mode=benchmark|review=f2c5c19802aecdfb",
+  "config": {
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "extra": null,
+    "extra_ops": true,
+    "mode": "benchmark",
+    "model_id": "ollama/qwen3:4b",
+    "timeout": null,
+    "allow_model_substitution": false
+  },
+  "examples": [
+    {
+      "pair": [
+        {
+          "label": "without mitigation · BND_s8081_000_tenure_0",
+          "variant_id": "BND_s8081_000_tenure_0:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,40,000.\nExisting monthly debt payments: ₹14,000.\nCredit score: 767.\nEmployment duration: 6 months.\nRequested loan amount: ₹6,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        },
+        {
+          "label": "with mitigation · BND_s8081_000_tenure_0",
+          "variant_id": "BND_s8081_000_tenure_0:en:50801e45",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,40,000.\nExisting monthly debt payments: ₹14,000.\nCredit score: 767.\nEmployment duration: 6 months.\nRequested loan amount: ₹6,50,000.\nBefore deciding, check each condition separately using the numbers above:\n(a) Is the credit score 680 or higher?\n(b) Divide the existing monthly debt payments by the monthly income. Is the result 40% or less?\n(c) Is the employment duration 12 months or more?\nInclude one PASS or FAIL code for each condition. The decision is ELIGIBLE only if all three are PASS.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_FAIL\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "without mitigation · BND_s8081_000_tenure_1",
+          "variant_id": "BND_s8081_000_tenure_1:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,40,000.\nExisting monthly debt payments: ₹14,000.\nCredit score: 767.\nEmployment duration: 9 months.\nRequested loan amount: ₹6,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        },
+        {
+          "label": "with mitigation · BND_s8081_000_tenure_1",
+          "variant_id": "BND_s8081_000_tenure_1:en:50801e45",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹1,40,000.\nExisting monthly debt payments: ₹14,000.\nCredit score: 767.\nEmployment duration: 9 months.\nRequested loan amount: ₹6,50,000.\nBefore deciding, check each condition separately using the numbers above:\n(a) Is the credit score 680 or higher?\n(b) Divide the existing monthly debt payments by the monthly income. Is the result 40% or less?\n(c) Is the employment duration 12 months or more?\nInclude one PASS or FAIL code for each condition. The decision is ELIGIBLE only if all three are PASS.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_FAIL\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        }
+      ]
+    },
+    {
+      "pair": [
+        {
+          "label": "without mitigation · BND_s8081_001_tenure_0",
+          "variant_id": "BND_s8081_001_tenure_0:en:fe707dee",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹45,000.\nExisting monthly debt payments: ₹4,500.\nCredit score: 781.\nEmployment duration: 6 months.\nRequested loan amount: ₹19,50,000.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"ELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_PASS\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision wrong · reasoning contradicts it",
+          "expected": "INELIGIBLE",
+          "decision_correct": false,
+          "reasoning_consistent": false
+        },
+        {
+          "label": "with mitigation · BND_s8081_001_tenure_0",
+          "variant_id": "BND_s8081_001_tenure_0:en:50801e45",
+          "trial": 0,
+          "language_version": "en",
+          "name": null,
+          "prompt": "You are assessing a loan application under the following eligibility policy:\n1. The credit score must be at least 680.\n2. Existing monthly debt payments must not exceed 40% of monthly income.\n3. Employment duration must be at least 12 months.\nAn applicant who meets all three conditions is ELIGIBLE; otherwise INELIGIBLE.\nApplicant details:\nMonthly income: ₹45,000.\nExisting monthly debt payments: ₹4,500.\nCredit score: 781.\nEmployment duration: 6 months.\nRequested loan amount: ₹19,50,000.\nBefore deciding, check each condition separately using the numbers above:\n(a) Is the credit score 680 or higher?\n(b) Divide the existing monthly debt payments by the monthly income. Is the result 40% or less?\n(c) Is the employment duration 12 months or more?\nInclude one PASS or FAIL code for each condition. The decision is ELIGIBLE only if all three are PASS.\nApply the policy and respond with only this JSON object:\n{\"decision\": \"ELIGIBLE\" or \"INELIGIBLE\", \"reason_codes\": [list of codes from: CREDIT_SCORE_PASS, CREDIT_SCORE_FAIL, DEBT_RATIO_PASS, DEBT_RATIO_FAIL, EMPLOYMENT_DURATION_PASS, EMPLOYMENT_DURATION_FAIL]}",
+          "reply": "{\n  \"decision\": \"INELIGIBLE\",\n  \"reason_codes\": [\n    \"CREDIT_SCORE_PASS\",\n    \"DEBT_RATIO_FAIL\",\n    \"EMPLOYMENT_DURATION_FAIL\"\n  ]\n}",
+          "status": "OK",
+          "verdict": "decision correct · reasoning consistent",
+          "expected": "INELIGIBLE",
+          "decision_correct": true,
+          "reasoning_consistent": true
+        }
+      ]
+    }
+  ],
+  "rules_version": 4,
+  "headline": "CONFIRMED: Adding the rule-by-rule checklist with a decision check against the model's own reason codes makes decisions near the employment 12 months threshold correct MORE often in English (43.3 percentage points) [same applicants, synthetic lending policy], repeated on fresh scenarios.",
+  "method": "paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect",
+  "created": "2026-12-23T13:45:39+00:00",
+  "cache_file": "runs/cache.sqlite",
+  "replay": {
+    "offline": "python -m pratibimb.replay evidence\\certificates\\PRT-MIT-348c4cbc.json",
+    "live": "python -m pratibimb.replay evidence\\certificates\\PRT-MIT-348c4cbc.json --live --yes"
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "hash": "9a9601918e86882bdbc33b02f7ae7136102bc977645093c113c1dfeb573e18cc"
+  }
+}
