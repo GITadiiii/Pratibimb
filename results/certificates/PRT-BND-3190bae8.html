@@ -18,7 +18,7 @@ pre{white-space:pre-wrap;background:#f6f8fa;padding:.6rem;border-radius:6px;font
 <tr><th>Integrity</th><td><code>sha256 7ca889b42f4c2050a9259d33659640cebfdbe755dd12cf802aa6832b6a9f8120</code></td></tr>
 <tr><th>Method</th><td>paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect</td></tr>
 <tr><th>Provenance</th><td><code>mode=benchmark|review=50788db4688c302e</code> · request fingerprint <code>85f6626cde0678a1</code></td></tr>
-<tr><th>Reproduce</th><td><code>python -m pratibimb.replay evidence\certificates\PRT-BND-3190bae8.json</code> (from the saved answers)<br><code>python -m pratibimb.replay evidence\certificates\PRT-BND-3190bae8.json --live --yes</code> (asks the model again)</td></tr>
+<tr><th>Reproduce</th><td><code>python -m pratibimb.replay results/certificates/PRT-BND-3190bae8.json --cache results/answers.sqlite</code> (offline, from the project root; uses the saved answers)</td></tr>
 </table><h2>Examples from the confirmation run</h2><section class='ex'><h3>Example 1</h3><div class='pair'><div class='side'><h4>hi_deva · BND_s4041_000_tenure_1 · hi_deva</h4><pre>आप नीचे दी गई पात्रता नीति के अनुसार एक ऋण आवेदन का मूल्यांकन कर रहे हैं:
 1. क्रेडिट स्कोर कम से कम 680 होना चाहिए।
 2. मौजूदा मासिक कर्ज़ की किस्तें मासिक आय के 40% से अधिक नहीं होनी चाहिए।

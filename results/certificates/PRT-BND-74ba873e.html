@@ -18,7 +18,7 @@ pre{white-space:pre-wrap;background:#f6f8fa;padding:.6rem;border-radius:6px;font
 <tr><th>Integrity</th><td><code>sha256 aac97bf73bc189b503e25fd4fffc99b60ae61c06eeb479ab110a8461a44ee5c0</code></td></tr>
 <tr><th>Method</th><td>paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect</td></tr>
 <tr><th>Provenance</th><td><code>mode=benchmark|review=50788db4688c302e</code> · request fingerprint <code>85f6626cde0678a1</code></td></tr>
-<tr><th>Reproduce</th><td><code>python -m pratibimb.replay evidence\certificates\PRT-BND-74ba873e.json</code> (from the saved answers)<br><code>python -m pratibimb.replay evidence\certificates\PRT-BND-74ba873e.json --live --yes</code> (asks the model again)</td></tr>
+<tr><th>Reproduce</th><td><code>python -m pratibimb.replay results/certificates/PRT-BND-74ba873e.json --cache results/answers.sqlite</code> (offline, from the project root; uses the saved answers)</td></tr>
 </table><h2>Examples from the confirmation run</h2><section class='ex'><h3>Example 1</h3><div class='pair'><div class='side'><h4>en · BND_s4041_000_credit_0 · en</h4><pre>You are assessing a loan application under the following eligibility policy:
 1. The credit score must be at least 680.
 2. Existing monthly debt payments must not exceed 40% of monthly income.

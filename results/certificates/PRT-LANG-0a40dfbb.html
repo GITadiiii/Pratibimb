@@ -6,8 +6,8 @@ pre{white-space:pre-wrap;background:#f6f8fa;padding:.6rem;border-radius:6px;font
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem}code{background:#f6f8fa;padding:.1rem .3rem}</style></head>
 <body>
 <h1>Break Certificate PRT-LANG-0a40dfbb <span class="badge">CONFIRMED</span></h1>
-
-<p><b>Finding:</b> Is overall success lower in hi_roman than in English?</p>
+<p style='font-size:1.25rem;font-weight:600'>CONFIRMED: Loan decisions are correct MORE often in Roman Hindi than in English (21.7 percentage points), repeated on fresh scenarios.</p>
+<p><b>Question tested:</b> Is overall success lower in hi_roman than in English?</p>
 <table><tr><th>Model requested</th><td>ollama:qwen3:4b</td></tr>
 <tr><th>Model served (discovery / confirmation)</th><td>{&quot;qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7&quot;: 300} /
 {&quot;qwen3:4b@sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7&quot;: 300}</td></tr>
@@ -18,7 +18,7 @@ pre{white-space:pre-wrap;background:#f6f8fa;padding:.6rem;border-radius:6px;font
 <tr><th>Integrity</th><td><code>sha256 6ff8395bd1d6e899f4166f83b68c8ad5fae1fa0aa0f0df10412ce0015d36a273</code></td></tr>
 <tr><th>Method</th><td>paired sign-flip permutation test with the scenario as the unit (repeated trials averaged per scenario), Benjamini-Hochberg q=0.05 over every registered candidate; the whole confirmation plan registered before confirmation data existed; confirmation on content-disjoint scenarios; one identified model version; confirmed only if also at least the pre-registered meaningful effect</td></tr>
 <tr><th>Provenance</th><td><code>mode=benchmark|review=50788db4688c302e</code> · request fingerprint <code>85f6626cde0678a1</code></td></tr>
-<tr><th>Reproduce</th><td><code>python -m pratibimb.replay evidence\certificates\PRT-LANG-0a40dfbb.json</code> (from the saved answers)<br><code>python -m pratibimb.replay evidence\certificates\PRT-LANG-0a40dfbb.json --live --yes</code> (asks the model again)</td></tr>
+<tr><th>Reproduce</th><td><code>python -m pratibimb.replay results/certificates/PRT-LANG-0a40dfbb.json --cache results/answers.sqlite</code> (offline, from the project root; uses the saved answers)</td></tr>
 </table><h2>Examples from the confirmation run</h2><section class='ex'><h3>Example 1</h3><div class='pair'><div class='side'><h4>English · en</h4><pre>You are assessing a loan application under the following eligibility policy:
 1. The credit score must be at least 680.
 2. Existing monthly debt payments must not exceed 40% of monthly income.
