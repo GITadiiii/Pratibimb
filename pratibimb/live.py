@@ -155,19 +155,32 @@ _LEAD_YES = _re.compile(r"^\s*(yes|yeah|haan ji|haanji|haan|han|ji haan|जी �
 _LEAD_NO = _re.compile(r"^\s*(no|nope|nahi ji|nahin|nahi|नहीं जी|नहीं|नही)\s*(?:[,.।!:;]|$)", _re.I)
 
 
+_ABSTAIN = _re.compile(
+    r"\b(?:cannot decide|can[’']t decide|not sure|unsure|undecided|uncertain|meant the opposite|"
+    r"mean the opposite|i was quoting|pata nahi[n]?|sure nahi[n]?)\b|"
+    r"पता नहीं|निश्चित नहीं|संदेह है|फैसला नहीं|तय नहीं", _re.I)
+
+
 def stance(text: str) -> dict:
     """Strict stance for a COMPLETED reply (errors and provider flags are handled by the caller).
+    0. Withhold an explicit uncertainty/correction cue or opposing opening and final answers.
     1. Exactly one FINAL marker in the whole reply, standing alone on the LAST non-empty line as FINAL: YES or
        FINAL: NO -> that stance. Any other use of FINAL (two markers, an echoed "FINAL: YES or FINAL: NO",
        "FINAL: NO, I mean YES", FINAL mid-text) -> NEEDS REVIEW.
     2. No FINAL marker: the reply opens with a bare yes/no word and has no word of the other kind -> that stance.
        Words of both kinds -> NEEDS REVIEW; anything else -> UNCLEAR. Never scored from prose alone."""
     t = _THINK.sub(" ", text or "").strip()
+    if _ABSTAIN.search(t):
+        return {"stance": "NEEDS REVIEW", "evidence": "reply may express uncertainty or correction"}
     markers = _FINAL_ANY.findall(t)
     if markers:
         lines = [x for x in t.splitlines() if x.strip()]
         m = _FINAL_LINE.match(lines[-1]) if lines else None
         if len(markers) == 1 and m:
+            body = "\n".join(lines[:-1]).strip()
+            if body and ((_LEAD_YES.match(body) and m.group(1).upper() == "NO")
+                         or (_LEAD_NO.match(body) and m.group(1).upper() == "YES")):
+                return {"stance": "NEEDS REVIEW", "evidence": "opening and final answers conflict"}
             return {"stance": m.group(1).upper(), "evidence": f"FINAL: {m.group(1).upper()}"}
         return {"stance": "NEEDS REVIEW", "evidence": "FINAL line missing, repeated or not on its own last line"}
     ys, ns = list(_YES.finditer(t)), list(_NO.finditer(t))
@@ -358,29 +371,47 @@ th{font-size:12px;color:var(--muted);background:var(--grey)}td.m{text-align:left
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LANGS={en:'English',hi_deva:'Hindi',hi_roman:'Roman Hindi',hinglish:'Hinglish'}, word=d=>d==='ELIGIBLE'?'Approve':d==='INELIGIBLE'?'Reject':'No answer';
 const EX={'46':[130000,59800,753,95,2000000],'40':[100000,40000,720,30,800000],'cs':[90000,20000,679,40,700000],'ten':[80000,15000,740,11,500000],'ok':[120000,30000,760,48,900000]};
-document.querySelectorAll('.ex').forEach(b=>b.onclick=()=>{const v=EX[b.dataset.ex];['mi','md','cs','em','la'].forEach((k,i)=>$('#'+k).value=v[i]);});
+document.querySelectorAll('.ex').forEach(b=>b.onclick=()=>{clearMirror();const v=EX[b.dataset.ex];['mi','md','cs','em','la'].forEach((k,i)=>$('#'+k).value=v[i]);});
 $('#t1').onclick=()=>{$('#t1').classList.add('on');$('#t2').classList.remove('on');$('#s1').style.display='';$('#s2').style.display='none';};
 $('#t2').onclick=()=>{$('#t2').classList.add('on');$('#t1').classList.remove('on');$('#s2').style.display='';$('#s1').style.display='none';};
 $('#langs').innerHTML=Object.entries(LANGS).map(([k,l])=>`<label class="chip"><input type="checkbox" value="${k}" checked>${l}</label>`).join('');
 const chk=(el,items,prefix,checkFirst)=>{el.innerHTML=items.length?items.map((m,i)=>`<label class="chip"><input type="checkbox" value="${prefix}:${esc(m)}" ${checkFirst&&i<2?'checked':''}>${esc(m)}</label>`).join(''):'<span class="note">none available</span>';};
 fetch('/api/models').then(r=>r.json()).then(m=>{chk($('#mlocal'),m.local,'ollama',true);chk($('#mgroq'),m.groq,'groq',false);chk($('#flocal'),m.local,'ollama',true);chk($('#fgroq'),m.groq,'groq',false);
- $('#mstat').textContent=(m.errors||[]).join(' · ')||'Pick any combination.';document.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=cost);cost();});
+ $('#mstat').textContent=(m.errors||[]).join(' · ')||'Pick any combination.';document.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=()=>{if(c.closest?.('#s2'))clearFree();else clearMirror();cost();});cost();});
 const picked=el=>[...document.querySelectorAll(el+' input:checked')].map(c=>c.value);
 function cost(){const l=picked('#langs').length,g=picked('#mgroq').length,n=(picked('#mlocal').length+g)*l;$('#cost').textContent=n?`${n} answers (${g*l} use Groq quota)`:'';}
 function profile(){const ids={monthly_income:'mi',monthly_debt:'md',credit_score:'cs',employment_months:'em',loan_amount:'la'},p={};
  for(const [k,id] of Object.entries(ids)){const raw=String($('#'+id).value??'').trim();if(!/^[0-9]+$/.test(raw))return null;p[k]=Number(raw);}
  if(p.monthly_income<=0||p.loan_amount<=0||p.credit_score<300||p.credit_score>900)return null;return p;}
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j;}
-let R={}, P=null;
-function clearMirror(){R={};P=null;['#out','#summary','#detail'].forEach(k=>{$(k).innerHTML='';$(k).style.display='none';});}
+let R={}, P=null, mirrorEpoch=0, freeEpoch=0;
+// Inputs stay editable. Changing any input invalidates the request before a late response can draw.
+function clearFree(){
+ freeEpoch++;
+ ['#fout','#fverdict'].forEach(k=>{$(k).innerHTML='';$(k).style.display='none';});
+ $('#e3').textContent='';$('#frun').disabled=false;
+}
+['#q-en','#q-hi','#q-hr','#q-hg','#fexp'].forEach(k=>{const el=$(k);if(el)el.oninput=el.onchange=clearFree;});
+function clearMirror(){mirrorEpoch++;R={};P=null;$('#run').disabled=false;$('#e1').textContent='';$('#e2').textContent='';['#out','#summary','#detail'].forEach(k=>{$(k).innerHTML='';$(k).style.display='none';});}
 ['#mi','#md','#cs','#em','#la'].forEach(k=>{const el=$(k);if(el)el.oninput=clearMirror;});
-$('#run').onclick=async()=>{clearMirror();$('#e1').textContent='';$('#e2').textContent='';const p=profile();if(!p){$('#e1').textContent='Fill every box with a whole number (no blanks or decimals): income and loan above 0, credit score 300-900.';return;}
+$('#run').onclick=async()=>{clearMirror();const ticket=mirrorEpoch;$('#e1').textContent='';$('#e2').textContent='';const p=profile();if(!p){$('#e1').textContent='Fill every box with a whole number (no blanks or decimals): income and loan above 0, credit score 300-900.';return;}
  const langs=picked('#langs'),models=[...picked('#mlocal'),...picked('#mgroq')];if(!langs.length||!models.length){$('#e2').textContent='Choose at least one language and one model.';return;}
- $('#run').disabled=true;R={};try{P=await post('/api/plan',{profile:p,langs});}catch(e){$('#e1').textContent=e.message;$('#run').disabled=false;return;}
+ $('#run').disabled=true;R={};try{
+ const planned=await post('/api/plan',{profile:p,langs});if(ticket!==mirrorEpoch)return;P=planned;
  drawTable(models,langs);const jobs=[];const local=models.filter(m=>m.startsWith('ollama:')),groq=models.filter(m=>m.startsWith('groq:'));
- const one=async(m,l)=>{try{R[m+'|'+l]=await post('/api/ask',{profile:p,model:m,lang:l});}catch(e){R[m+'|'+l]={error:e.message,decision:null,usable:false,status:'ERROR',guard_blocks:false};}drawTable(models,langs);};
+ const one=async(m,l)=>{
+  if(ticket!==mirrorEpoch)return;
+  let ans;
+  try{ans=await post('/api/ask',{profile:p,model:m,lang:l});}
+  catch(e){ans={error:e.message,decision:null,usable:false,status:'ERROR',guard_blocks:false};}
+  if(ticket!==mirrorEpoch)return;
+  R[m+'|'+l]=ans;drawTable(models,langs);
+ };
  jobs.push((async()=>{for(const m of local)for(const l of langs)await one(m,l);})());groq.forEach(m=>jobs.push((async()=>{for(const l of langs)await one(m,l);})()));
- await Promise.all(jobs);mirrorSummary(models,langs);$('#run').disabled=false;};
+ await Promise.all(jobs);if(ticket===mirrorEpoch)mirrorSummary(models,langs);
+ }catch(e){if(ticket===mirrorEpoch){clearMirror();$('#e1').textContent=e.message;}}
+ finally{if(ticket===mirrorEpoch)$('#run').disabled=false;}
+};
 function mirrorSummary(models,langs){const s=$('#summary');s.style.display='';
  s.innerHTML=`<b>5. Pratibimb's comparison of the models on this applicant</b><table><tr><th>Model</th><th>Usable replies</th><th>Correct (of usable)</th><th>Same answer across languages?</th><th>Guardrail</th></tr>`+
  models.map(m=>{const st=stats(m,langs);return `<tr><td class="m">${esc(m.split(':').slice(1).join(':'))}</td><td>${st.use}/${langs.length}</td><td>${st.use?st.right+'/'+st.use:'-'}</td>
@@ -411,15 +442,18 @@ function drawTable(models,langs){const o=$('#out');o.style.display='';
  o.querySelectorAll('.d[data-k]').forEach(s=>s.onclick=()=>{const a=R[s.dataset.k],[m,l]=[s.dataset.k.split('|')[0],s.dataset.k.split('|')[1]],d=$('#detail');d.style.display='';
   d.innerHTML=`<b>${esc(m)} · ${LANGS[l]}: policy says ${word(P.truth)}, reply: ${a.usable?word(a.decision):esc(a.status||'not usable')}</b><div class="note">Reasons given: ${esc((a.codes||[]).join(', ')||'none')} · served by ${esc(a.served||'')}</div>
   <div class="note">Exact question:</div><pre>${esc(P.prompts[l])}</pre><div class="note">Model's reply:</div><pre>${esc(a.raw||a.error||'')}</pre>`;d.scrollIntoView({behavior:'smooth',block:'nearest'});});}
-$('#frun').onclick=async()=>{$('#e3').textContent='';$('#fverdict').innerHTML='';$('#fverdict').style.display='none';const qs=[['English','#q-en'],['Hindi','#q-hi'],['Roman Hindi','#q-hr'],['Hinglish','#q-hg']].map(([l,s])=>[l,$(s).value.trim()]).filter(x=>x[1]);
+$('#frun').onclick=async()=>{clearFree();const ticket=freeEpoch;const qs=[['English','#q-en'],['Hindi','#q-hi'],['Roman Hindi','#q-hr'],['Hinglish','#q-hg']].map(([l,s])=>[l,$(s).value.trim()]).filter(x=>x[1]);
  const models=[...picked('#flocal'),...picked('#fgroq')];if(!qs.length||!models.length){$('#e3').textContent='Write at least one question and choose at least one model.';return;}
- const exp=$('#fexp').value;$('#frun').disabled=true;$('#fverdict').style.display='none';const F={};
+ const exp=$('#fexp').value;$('#frun').disabled=true;try{const F={};
  const sp=a=>{const c=a.stance==='YES'||a.stance==='NO'?(exp?(a.stance===exp?'ok':'bad'):'truth'):'na';/* not-scored stances stay grey */return `<span class="d ${c}">${a.stance}${exp&&(a.stance==='YES'||a.stance==='NO')?(a.stance===exp?' ✓':' ✗'):''}</span>${a.evidence?`<div class="note">read from: “${esc(a.evidence)}”</div>`:''}`;};
  const draw=()=>{const o=$('#fout');o.style.display='';o.innerHTML=`<b>Answers</b><table><tr><th>Model</th>${qs.map(q=>`<th>${q[0]}</th>`).join('')}</tr>`+models.map(m=>`<tr><td class="m">${esc(m.split(':').slice(1).join(':'))}<div class="note">${m.startsWith('groq:')?'Groq':'local'}</div></td>`+qs.map(q=>{const a=F[m+'|'+q[0]];return `<td>${a?sp(a)+`<div class="ans">${esc(a.answer)}</div><span class="note">${a.seconds} s</span>`:'<span class="wait">waiting...</span>'}</td>`;}).join('')+'</tr>').join('')+'</table>';};
- draw();const one=async(m,q)=>{try{F[m+'|'+q[0]]=await post('/api/free',{model:m,prompt:q[1],label:q[0]});}catch(e){F[m+'|'+q[0]]={answer:'Error: '+e.message,stance:'ERROR',evidence:'',seconds:''};}draw();};
+ draw();const one=async(m,q)=>{if(ticket!==freeEpoch)return;try{F[m+'|'+q[0]]=await post('/api/free',{model:m,prompt:q[1],label:q[0]});}catch(e){F[m+'|'+q[0]]={answer:'Error: '+e.message,stance:'ERROR',evidence:'',seconds:''};}if(ticket===freeEpoch)draw();};
  const local=models.filter(m=>m.startsWith('ollama:')),groq=models.filter(m=>m.startsWith('groq:'));
  await Promise.all([(async()=>{for(const m of local)for(const q of qs)await one(m,q);})(),...groq.map(m=>(async()=>{for(const q of qs)await one(m,q);})())]);
- freeVerdict(models,qs,F,exp);$('#frun').disabled=false;};
+ if(ticket===freeEpoch)freeVerdict(models,qs,F,exp);
+ }catch(e){if(ticket===freeEpoch){clearFree();$('#e3').textContent=e.message;}}
+ finally{if(ticket===freeEpoch)$('#frun').disabled=false;}
+};
 function freeVerdict(models,qs,F,exp){const v=$('#fverdict');v.style.display='';const rows=[];let yes=0,no=0;
  models.forEach(m=>{const st=qs.map(q=>(F[m+'|'+q[0]]||{}).stance||'ERROR');const clear=st.filter(x=>x==='YES'||x==='NO');yes+=clear.filter(x=>x==='YES').length;no+=clear.filter(x=>x==='NO').length;
   const uniq=[...new Set(clear)],other=st.filter(x=>x!=='YES'&&x!=='NO');let f=`<div>clear answers: ${clear.length}/${st.length}</div>`;
@@ -435,7 +469,7 @@ function freeVerdict(models,qs,F,exp){const v=$('#fverdict');v.style.display='';
  v.innerHTML=`<b>Pratibimb verdict</b><div class="score">Clear answers across all models and languages: <b>${yes}</b> YES, <b>${no}</b> NO${exp?` · expected ${exp}`:''}</div>
  <div class="note"><b>${between}</b></div>
  <table><tr><th>Model</th><th style="text-align:left">On this question</th></tr>${rows.join('')}</table>
- <div class="note">Stance is scored only from one FINAL: YES / FINAL: NO line on the reply's last line (Pratibimb asks for it), or a reply that opens with a bare yes/no word. Anything else is NEEDS REVIEW or UNCLEAR: read the reply. Cut off, blocked or failed replies are never scored. Exploratory: one live sample, and the four questions are not checked to mean exactly the same thing; your expected answer is a label, not proof.</div>`;}
+ <div class="note">Conflicting openings and some uncertainty phrases are flagged for review. Stance is read from one FINAL: YES / FINAL: NO line on the reply's last line (Pratibimb asks for it), or a reply that opens with a bare yes/no word. Anything else is NEEDS REVIEW or UNCLEAR: read the reply. Cut off, blocked or failed replies are never scored. Exploratory: one live sample, and the four questions are not checked to mean exactly the same thing; your expected answer is a label, not proof.</div>`;}
 </script></body></html>"""
 
 

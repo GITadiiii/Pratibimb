@@ -1,0 +1,101 @@
+Pratibimb | d7ec322 | offline review
+Linux, Python 3.12.16, Node v24.24.0. Synthetic data only. JS tests use a simulated document and network.
+Source archive: 372 project + 97 audit Python checks, 12 bundled JS cases.
+Retesting: After stricter matching first identified a mislabeled mock adapter and a duplicate omission notice, the impacted project modules and the bundled audit were rerun in a 126-case group. Both the fixture and the notice were corrected without relaxing any assertions. A final smaller rerun in an independent copy after applying the patch tested 14 demo, live and release checks. No claim of an additional complete 469-test run on the final patch.
+One pytest plugin deprecation warning in the environment; no model calls. Counts below are scenario checks, not independent product defects or benchmark findings.
+Extra checks: 20/38 passed before, 38/38 after. The original CLI gate stopped all adverse evidence fixtures; the remaining evidence flags concern the standalone demo.
+A REVIEW for a conservative product expectation is not necessarily a parser contract violation. No private answers database, registrations export or certificate bundle was provided in this source ZIP. No release count, provider run or Windows state verified here.
+tests.log : 372 passed, 1 warning in 220.75s (0:03:40)
+audit.log : 97 passed, 1 warning in 67.63s (0:01:07)
+rerun2.log : 126 passed, 1 warning in 99.74s (0:01:39)
+pack-smoke.log : 14 passed, 1 warning in 25.14s
+ui.log : 12 passed, 0 release concerns
+finaljudge.log : 12 passed, 0 release concerns
+
+Base / synthetic evidence : 10/14
+OK clean fixture passes 
+OK clean exports pass 
+OK stale demo blocks page check 
+OK optional total catches count mismatch 
+OK missing one proof JSON blocks release 
+REVIEW partial evidence is explicit even with one certificate left state=verified,count=1
+REVIEW table withheld if registration ID is inconsistent 
+OK gate rejects registration ID mismatch 
+OK variant_id mismatch blocks gate 
+REVIEW variant_id mismatch withholds affected table 
+OK error mismatch blocks gate 
+REVIEW error mismatch withholds affected table 
+OK raw change in zero-candidate table prevents display 
+OK raw change blocks gate 
+
+Patched / synthetic evidence : 14/14
+OK clean fixture passes 
+OK clean exports pass 
+OK stale demo blocks page check 
+OK optional total catches count mismatch 
+OK missing one proof JSON blocks release 
+OK partial evidence is explicit even with one certificate left state=partial,count=1
+OK table withheld if registration ID is inconsistent 
+OK gate rejects registration ID mismatch 
+OK variant_id mismatch blocks gate 
+OK variant_id mismatch withholds affected table 
+OK error mismatch blocks gate 
+OK error mismatch withholds affected table 
+OK raw change in zero-candidate table prevents display 
+OK raw change blocks gate 
+
+Base / UI : 4/12
+OK clean run shows a summary 
+REVIEW 40% preset clears 46% verdict 4. What Pratibimb found  Policy says:  Reject   over ·   
+OK manual edit clears completed mirror 
+REVIEW edit during /ask does not break rendering Cannot read properties of null (reading 'truth')
+REVIEW after editing while waiting, run button works 
+REVIEW plan return after edit does not restore old result 4. What Pratibimb found  Policy says:  Reject   over ·   
+OK valid free question produces verdict 
+REVIEW free edit clears prior answer + verdict 
+REVIEW invalid free rerun clears previous answer 
+OK saved prompt detail opens on click 
+REVIEW boundary details not left on X when switching to Y 
+REVIEW fix details not left on X when switching to Y 
+
+Patched / UI : 12/12
+OK clean run shows a summary 
+OK 40% preset clears 46% verdict 
+OK manual edit clears completed mirror 
+OK edit during /ask does not break rendering 
+OK after editing while waiting, run button works 
+OK plan return after edit does not restore old result 
+OK valid free question produces verdict 
+OK free edit clears prior answer + verdict 
+OK invalid free rerun clears previous answer 
+OK saved prompt detail opens on click 
+OK boundary details not left on X when switching to Y 
+OK fix details not left on X when switching to Y 
+
+Base / stance : 6/12
+REVIEW 'No.\nFINAL: YES' => YES
+REVIEW 'हाँ।\nFINAL: NO' => NO
+REVIEW 'Yes, I cannot decide.' => YES
+REVIEW 'No, I am not sure.' => NO
+REVIEW 'हाँ, मुझे संदेह है।' => YES
+REVIEW 'Nahi, mujhe pata nahi.' => NO
+OK 'FINAL: YES' => YES
+OK 'नहीं।\nFINAL: NO' => NO
+OK 'Yes, go ahead.' => YES
+OK 'Haan ji.' => YES
+OK 'FINAL: YES or FINAL: NO' => NEEDS REVIEW
+OK 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' => NO
+
+Patched / stance : 12/12
+OK 'No.\nFINAL: YES' => NEEDS REVIEW
+OK 'हाँ।\nFINAL: NO' => NEEDS REVIEW
+OK 'Yes, I cannot decide.' => NEEDS REVIEW
+OK 'No, I am not sure.' => NEEDS REVIEW
+OK 'हाँ, मुझे संदेह है।' => NEEDS REVIEW
+OK 'Nahi, mujhe pata nahi.' => NEEDS REVIEW
+OK 'FINAL: YES' => YES
+OK 'नहीं।\nFINAL: NO' => NO
+OK 'Yes, go ahead.' => YES
+OK 'Haan ji.' => YES
+OK 'FINAL: YES or FINAL: NO' => NEEDS REVIEW
+OK 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' => NO

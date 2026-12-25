@@ -72,7 +72,7 @@ def table_problems(cache, rid: str) -> list[str]:
     dataset, it must have one trial and exactly one served model version, and EVERY saved discovery answer must
     still hash to the registered discovery manifest (so an edited reply withholds the table, even for a run that
     produced no certificate). Empty list = safe."""
-    from .core.evidence import Registration, experiment_hash
+    from .core.evidence import Registration, experiment_hash, registration_id_of
     from .core.models import GenConfig
     try:
         reg = Registration.model_validate_json(cache.load_registration(rid))
@@ -80,6 +80,8 @@ def table_problems(cache, rid: str) -> list[str]:
     except Exception as exc:  # noqa: BLE001
         return [f"registration unreadable ({type(exc).__name__})"]
     out = []
+    if not (registration_id_of(reg) == reg.registration_id == rid):
+        return ["registration id does not match its plan"]
     if experiment_hash(exp) != reg.dataset_hash:
         out.append("prompts differ from the registered design")
     if reg.trials != 1:
@@ -90,6 +92,18 @@ def table_problems(cache, rid: str) -> list[str]:
     if not reg.discovery_manifest or cache.manifest(exp, reg.config["model_id"], gen, reg.trials, reg.namespace,
                                                     reg.request_fingerprint, reg.provenance) != reg.discovery_manifest:
         out.append("saved answers no longer match the registered discovery manifest")
+    if not out:
+        invalid = 0
+        for v in exp.variants:
+            key = cache.key(reg.config["model_id"], gen, v.prompt, 0, reg.namespace, reg.request_fingerprint, reg.provenance)
+            row = cache.db.execute(
+                "SELECT raw, resolved_model, error, provider_flag, variant_id, model_id, namespace, trial_id "
+                "FROM responses WHERE key=?", (key,)).fetchone()
+            if (not row or not row[0] or row[1] not in reg.served_models or row[2] or row[3]
+                    or row[4:] != (v.variant_id, reg.config["model_id"], reg.namespace, 0)):
+                invalid += 1
+        if invalid:
+            out.append(f"{invalid} missing, failed or mismatched example replies")
     return out
 
 
@@ -216,7 +230,16 @@ def verified_findings(snap: Path, folder: Path) -> tuple[list[dict], list[dict],
                                     "class": f["class"], "label": f["label"], "headline": f["headline"],
                                     "html": f"{f['certificate_id']}.html" if f["html"] else None,
                                     "replay": f["replay"]})
-    return sorted(out, key=lambda c: c["id"]), board["rejected_certificates"], board["unregistered_runs"]
+    reasons = list(board["rejected_certificates"])
+    reasons.extend({"certificate_id": r["registration_id"], "reason": "invalid registration"}
+                   for r in board["invalid_registrations"])
+    already_rejected = {r["certificate_id"] for r in reasons}
+    for dims in board["models"].values():
+        for cell in dims.values():
+            for test in cell["tests"]:
+                reasons.extend({"certificate_id": m["certificate_id"], "reason": "awaiting confirmation or proof missing"}
+                               for m in test["missing"] if m["certificate_id"] not in already_rejected)
+    return sorted(out, key=lambda c: c["id"]), reasons, board["unregistered_runs"]
 
 
 def certificates(folder: Path) -> list[dict]:
@@ -283,7 +306,7 @@ const word = d => d === 'ELIGIBLE' ? 'Approve' : d === 'INELIGIBLE' ? 'Reject' :
 function pill(dec, truth, id) {
   const cls = dec == null ? 'na' : (dec === truth ? 'ok' : 'bad');
   const mark = dec == null ? '' : (dec === truth ? ' \u2713' : ' \u2717');
-  return `<span class="d ${cls}" data-k="${esc(id)}">${word(dec)}${mark}</span>`;
+  return `<button type="button" class="d ${cls}" data-k="${esc(id)}">${word(dec)}${mark}</button>`;
 }
 function rules(el, cur, cb) {
   el.innerHTML = Object.entries(D.rules).map(([k, t]) => `<button data-r="${k}" class="${k===cur?'on':''}">${esc(t)}</button>`).join('');
@@ -305,6 +328,8 @@ if (B) {
   drawB();
 }
 function drawB() {
+  const panel = $('#b-detail');
+  panel.innerHTML = ''; panel.classList.remove('show');
   const pts = B.cells[bA][bR]; const keyed = {};
   let head = '<tr><th>' + esc(D.short[bR]) + '</th><th>Policy says</th>';
   B.models.forEach(m => Object.entries(D.lang).forEach(([r, l]) => head += `<th>${esc(m.label)} \u00b7 ${l}</th>`));
@@ -339,6 +364,8 @@ if (F) {
   drawF();
 }
 function drawF() {
+  const panel = $('#f-detail');
+  panel.innerHTML = ''; panel.classList.remove('show');
   const pts = F.cells[fA][fR]; const keyed = {};
   let head = '<tr><th>' + esc(D.short[fR]) + '</th><th>Policy says</th>' + STEPS.map(s => `<th>${s[1]}</th>`).join('') + '</tr>';
   const right = {}, total = {};
@@ -374,7 +401,7 @@ def _notes(data: dict) -> str:
             items.append(f"Certificate {e(c['id'])}: proof page missing or not matching its verified JSON; use its "
                          f"JSON and replay command.")
     for r in data.get("not_counted", []):
-        items.append(f"Certificate {e(r['certificate_id'])} not shown: {e(r['reason'])}")
+        items.append(f"Record {e(r['certificate_id'])} not shown: {e(r['reason'])}")
     if not items:
         return ""
     return ("<section><h2>Not in this comparison</h2><ul class='note'>" +
@@ -393,7 +420,7 @@ def render(data: dict, cert_href: str) -> str:
     n = {k: sum(c["class"] == k for c in certs) for k in ("failure", "difference", "improvement", "regression",
                                                             "control")}
     ev = data.get("evidence", "verified")
-    if ev != "verified":
+    if ev not in ("verified", "partial"):
         why = ("the certificate folder was not found" if ev == "missing" else
                "no certificate passed integrity and offline replay")
         big = (f"<div class='big'><div style='grid-column:1/-1'><b>Evidence unavailable</b>No verified findings are "
@@ -402,9 +429,11 @@ def render(data: dict, cert_href: str) -> str:
         big = (f"<div class='big'><div><b>{n['failure']}</b>decision-rule failures confirmed on fresh applicants"
                f"</div><div><b>{n['difference']}</b>language differences confirmed (not all are Hindi doing worse)"
                f"</div><div><b>{n['improvement']} / {n['regression']}</b>fix effects confirmed: helped / made "
-               f"something worse</div><div><b>{n['control']}</b>robustness controls confirmed (the model stayed "
-               f"stable)</div></div><p class='note'>{len(certs)} confirmed findings in total. They can share "
+               f"something worse</div><div><b>{n['control']}</b>confirmed control comparisons (not failures)</div></div><p class='note'>{len(certs)} confirmed findings in total. They can share "
                f"observations, so they are not {len(certs)} independent bugs.</p>")
+    if certs and (data.get("not_counted") or data.get("withheld")):
+        big = ("<p role='alert'><b>Evidence incomplete.</b> Some registered results or examples could not be "
+               "verified. Counts below refer only to the replayed subset. Do not publish this export.</p>" + big)
     b, f = data["boundary"], data["fixes"]
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     models = ", ".join(m["label"] for m in b["models"]) if b else ""
@@ -413,8 +442,8 @@ def render(data: dict, cert_href: str) -> str:
 <style>{_CSS}</style></head><body>
 <header><h1>Pratibimb <span>the mirror test for AI</span></h1>
 <p class="lead">The same loan applicant, asked about in English and in Hindi. The facts never change, so a reliable AI
-should give the same, correct answer every time. Every answer on this page is a real, saved reply from the model,
-unedited; the policy column is computed exactly from the bank's rules. Synthetic applicants, fictional policy.</p>
+should give the same, correct answer every time. Tables show saved discovery replies; long replies are marked as previews. The policy column is computed
+from the fictional rules. Only findings below that passed replay count toward the totals. Synthetic applicants.</p>
 {big}<p class="note">{len(b['models']) if b else 0} AI model(s) on the same applicants: {e(models) or 'none verified'}.</p></header><main>
 {_notes(data)}<section><h2>1. The failure</h2><p class="sub">Pick an applicant and a rule. Each row moves the applicant's number across
 the policy's limit. Red is a wrong decision. Click any answer to read the exact question and the model's reply.</p>
@@ -422,15 +451,12 @@ the policy's limit. Red is a wrong decision. Click any answer to read the exact 
 <table id="b-table"></table><div class="key"><span id="b-score"></span></div><div class="panel" id="b-detail"></div>
 </section>
 <section><h2>2. Testing a fix ({e(f['model']) if f else 'not available: see "Not in this comparison"'})</h2><p class="sub">The same view while fixes are added
-one by one. A fix can repair one language and break another: Pratibimb tests every fix in every language before
-trusting it. The guardrail only blocks approvals that break the debt limit; it never approves anyone.</p>
+one by one. A fix can repair one language and break another: This illustration covers English and Devanagari Hindi only. The guardrail only blocks approvals that break the debt limit; it never approves anyone.</p>
 <div class="bar"><select id="f-app"></select><span id="f-rules"></span><span id="f-lang"></span></div>
 <table id="f-table"></table><div class="key"><span id="f-score"></span></div><div class="panel" id="f-detail"></div>
 </section>
-<section><h2>3. The evidence</h2><p class="sub">Every claim above is backed by a Break Certificate: found in one set of
-applicants, registered in advance, then repeated on fresh applicants. Anyone can replay it offline from the saved
-answers.</p><div class="cards">{card or "<p><b>Evidence unavailable.</b> No certificate passed integrity and offline replay here; nothing is claimed.</p>"}</div></section>
-<p class="note">Every finding shown passed its integrity check and offline replay against the experiment database.
+<section><h2>3. The evidence</h2><p class="sub">Tables are saved discovery examples, not proof of a confirmed effect. Only findings listed below passed offline replay on a separate confirmation sample. Replay requires the saved answers, not just a certificate.</p><div class="cards">{card or "<p><b>Evidence unavailable.</b> No certificate passed integrity and offline replay here; nothing is claimed.</p>"}</div></section>
+<p class="note">Every listed certificate passed its integrity check and offline replay against the experiment database.
 Built from saved answers only (no live model calls). Results are for these synthetic scenarios and these
 model versions; they do not show that every model fails.</p></main>
 <script type="application/json" id="data">{blob}</script><script>{_JS}</script></body></html>"""
@@ -466,7 +492,8 @@ def build_demo(cache: Path, certs_dir: Path) -> dict:
         found, not_counted, pending = verified_findings(snap, Path(certs_dir)) if evidence else ([], [], [])
         gc.collect()
     data.update(certificates=found, not_counted=not_counted, pending_runs=pending,
-                evidence=("verified" if found else "none verified" if evidence else "missing"))
+                evidence=("partial" if found and (not_counted or data["withheld"]) else
+                          "verified" if found else "none verified" if evidence else "missing"))
     return data
 
 

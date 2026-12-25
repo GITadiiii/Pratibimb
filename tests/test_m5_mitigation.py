@@ -32,7 +32,8 @@ class EnglishIgnoresCredit:
             b["decision"] = "ELIGIBLE"
         if self.regress and mitigated and variant.spec.rep == Rep.HI_DEVA and rule == "debt":
             b["decision"] = "INELIGIBLE"
-        return r.model_copy(update={"raw": json.dumps(b), "resolved_model": "fake"})
+        # The reference fills the answer, but this fixture is the responding adapter.
+        return r.model_copy(update={"raw": json.dumps(b), "resolved_model": "fake", "model_id": self.model_id})
 
 
 def _run(tmp_path, model, kind="m-checklist"):
