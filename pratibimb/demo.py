@@ -309,8 +309,8 @@ const D = JSON.parse(document.getElementById('data').textContent);
 document.getElementById('live-btn').onclick = async ev => {
   ev.preventDefault();
   const url = location.protocol.startsWith('http') && location.port === '8765' ? '/' : 'http://127.0.0.1:8765/';
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 1500);
-  try { await fetch(url + 'api/models', {mode: 'no-cors', signal: ctl.signal}); window.open(url, '_blank', 'noopener'); }
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
+  try { await fetch(url + 'api/ping', {mode: 'no-cors', signal: ctl.signal}); window.open(url, '_blank', 'noopener'); }
   catch (e) { document.getElementById('live-msg').style.display = 'block'; }
   finally { clearTimeout(t); }
 };

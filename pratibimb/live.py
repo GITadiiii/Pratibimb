@@ -293,7 +293,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            pass                        # the browser closed the connection early (e.g. a page check); harmless
 
     def do_GET(self):  # noqa: N802
         if self.path in ("/", "/index.html"):
