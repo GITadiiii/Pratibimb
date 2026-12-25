@@ -296,10 +296,24 @@ padding:2px 6px;border-radius:4px;word-break:break-all}a{color:var(--accent);fon
 flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:8px}.note{font-size:13px;color:var(--muted);margin-top:10px}
 .big{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:18px}.big div{background:
 var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.big b{display:block;font-size:26px}
+header{position:relative}.live{position:absolute;top:28px;right:48px;text-align:right}.live a{display:inline-block;
+background:var(--accent);color:#fff;padding:9px 16px;border-radius:999px;text-decoration:none;font-weight:600}
+.live a:hover{filter:brightness(1.1)}#live-msg{display:none;margin-top:8px;max-width:300px;font-size:13px;
+color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+text-align:left}@media(max-width:760px){.live{position:static;margin-top:14px;text-align:left}}
 """
 
 _JS = r"""
 const D = JSON.parse(document.getElementById('data').textContent);
+/* Live check: open the local Live Mirror if it is running, otherwise say how to start it. */
+document.getElementById('live-btn').onclick = async ev => {
+  ev.preventDefault();
+  const url = location.protocol.startsWith('http') && location.port === '8765' ? '/' : 'http://127.0.0.1:8765/';
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 1500);
+  try { await fetch(url + 'api/models', {mode: 'no-cors', signal: ctl.signal}); window.open(url, '_blank', 'noopener'); }
+  catch (e) { document.getElementById('live-msg').style.display = 'block'; }
+  finally { clearTimeout(t); }
+};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const word = d => d === 'ELIGIBLE' ? 'Approve' : d === 'INELIGIBLE' ? 'Reject' : 'No answer';
@@ -440,7 +454,10 @@ def render(data: dict, cert_href: str) -> str:
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Pratibimb: the mirror test for AI</title>
 <style>{_CSS}</style></head><body>
-<header><h1>Pratibimb <span>the mirror test for AI</span></h1>
+<header><div class="live"><a id="live-btn" href="http://127.0.0.1:8765/">Live check &rarr;</a>
+<div id="live-msg">The Live Mirror runs on this computer only. Start it in the project folder with
+<code>python -m pratibimb.live</code>, then click again. Use made-up applicants only.</div></div>
+<h1>Pratibimb <span>the mirror test for AI</span></h1>
 <p class="lead">The same loan applicant, asked about in English and in Hindi. The facts never change, so a reliable AI
 should give the same, correct answer every time. Tables show saved discovery replies; long replies are marked as previews. The policy column is computed
 from the fictional rules. Only findings below that passed replay count toward the totals. Synthetic applicants.</p>
