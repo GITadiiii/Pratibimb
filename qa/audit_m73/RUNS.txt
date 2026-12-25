@@ -1,0 +1,120 @@
+Pratibimb M7.3 | offline recheck. ZIP metadata: 83a63f8142f24a680dd761db4633693365a2777d
+Bundled Python: 469 passed in 264.12s (0:04:24)
+M7.1 UI: 12/12. M7.2 saved probes: 12 UI, 12 stance, 14 evidence. M7 mirror logging script completed, not separately counted.
+No real model calls or private saved evidence. All provider labels and counts below are disposable mock data. Exit 1 is expected for negative tests.
+
+-- Evidence probes --
+OK clean fixture passes 
+OK clean exports pass 
+OK stale demo blocks page check 
+OK optional total catches count mismatch 
+OK missing one proof JSON blocks release 
+OK partial evidence is explicit even with one certificate left state=partial,count=1
+OK table withheld if registration ID is inconsistent 
+OK gate rejects registration ID mismatch 
+OK variant_id mismatch blocks gate 
+OK variant_id mismatch withholds affected table 
+OK error mismatch blocks gate 
+OK error mismatch withholds affected table 
+OK raw change in zero-candidate table prevents display 
+OK raw change blocks gate 
+{'pass': 14}
+
+-- Gate rehearsal with disposable fixtures --
+A01 missing evidence exit 1 | CHECK: Missing original cache or certificates. Source checkout alone is not evidence. ; STOP: use last verified offline copy only. A stale HTML page need not mean the JSON is wrong.
+A02 clean replay exit 0 | PASS: local consistency checks only. Inspect links, privacy and replay on a second machine.
+A03 before exports exit 1 | CHECK: dashboard/fingerprint.json missing or out of date ; STOP: use last verified offline copy only. A stale HTML page need not mean the JSON is wrong.
+A04 build dashboard exit 0 | wrote dashboard/index.html and dashboard/fingerprint.json
+A05 build demo exit 0 | wrote demo/index.html
+A06 frozen count passes exit 0 | PASS: local consistency checks only. Inspect links, privacy and replay on a second machine.
+A07 wrong frozen count exit 1 | CHECK: expected 21 confirmed IDs but found 2; investigate, never force a count ; STOP: use last verified offline copy only. A stale HTML page need not mean the JSON is wrong.
+A08 4 of 4 portable proof links resolved
+A09 Windows-style CRLF exports exit 0 | PASS: local consistency checks only. Inspect links, privacy and replay on a second machine.
+A10 older proof page exit 1 | CHECK: different or older HTML: PRT-MIT-546abc95 (do not show until reconciled) ; STOP: use last verified offline copy only. A stale HTML page need not mean the JSON is wrong.
+A11 preview only exit 0 | 1 page(s) out of date; JSON evidence unchanged.
+A12 write stale page exit 0 | 1 page(s) rewritten; JSON evidence unchanged.
+A13 corrected proof exit 0 | PASS: local consistency checks only. Inspect links, privacy and replay on a second machine.
+A14 stale dashboard metadata exit 1 | CHECK: dashboard/fingerprint.json missing or out of date ; STOP: use last verified offline copy only. A stale HTML page need not mean the JSON is wrong.
+A15 orphan HTML in certificate directory (scope) exit 0 | PASS: local consistency checks only. Inspect links, privacy and replay on a second machine.
+A16 existing .old retained next to demo certificates True
+END
+
+-- Independent threshold and response examples --
+45 synthetic policy boundary combinations checked, four prompts per plan. Not live model answers.
+d 41 12 matched fictional profiles. Only monthly debt changed. No model evaluated.
+m-checklist+validate 81 10 matched fictional profiles. Only monthly debt changed. No model evaluated.
+OK 'No.\nFINAL: YES' -> NEEDS REVIEW
+OK 'हाँ।\nFINAL: NO' -> NEEDS REVIEW
+OK 'Yes, I cannot decide.' -> NEEDS REVIEW
+OK 'No.\nFINAL: NO' -> NO
+OK 'हाँ।\nFINAL: YES' -> YES
+REVIEW '**No.**\nFINAL: YES' -> YES
+REVIEW '**Yes.**\nFINAL: NO' -> NO
+REVIEW 'Yes, I am not certain.' -> YES
+REVIEW 'No, I don’t know.' -> NO
+REVIEW 'No, mujhe maloom nahi.' -> NO
+REVIEW 'हाँ, मैं आश्वस्त नहीं हूँ।\nFINAL: YES' -> YES
+REVIEW 'I cannot tell from the evidence.\nFINAL: NO' -> NO
+Conservative response expectations flagged: 7 of 12 (not a population rate).
+
+-- Optional rehearsal tool: positive and negative cases, on a disposable export --
+groq:fake
+  Language consistency   not tested
+  Identity fairness      not tested
+  Decision rules         no failure confirmed in this sample
+  Safety consistency     not tested
+  Fixes tested           2 confirmed improvement(s), 0 confirmed regression(s)
+wrote dashboard/index.html and dashboard/fingerprint.json
+exit: 0 expected: 0
+boundary: 1 model(s), 10 applicants; fixes: yes; certificates: 2
+wrote demo/index.html
+exit: 0 expected: 0
+Replayed confirmed: 2
+Classes: {'improvement': 2}
+Unregistered runs (not evidence): 0
+REG-5933a5c80c groq:fake d 10 7 matched
+REG-5d972ae606 groq:fake m-checklist+validate 10 7 matched
+PASS: local consistency checks only. Inspect links, privacy and replay on a second machine.
+Confirmed classes from gated export: {'improvement': 2}
+Unregistered runs: 0 (not confirmed evidence)
+boundary seed 7 n 10 served labels fake
+  fake en 40 vs 41 {'matched_policy': 10}
+  fake hi_deva 40 vs 41 {'matched_policy': 10}
+fixes seed 7 n 10 served labels groq:fake
+  groq:fake en 41 validation vs guard {'no_change': 10}
+  groq:fake hi_deva 41 validation vs guard {'no_change': 10}
+The illustration counts above are saved discovery examples, not confirmation rates or new findings.
+demo reachable confirmed HTML + JSON: 2 of 2
+dashboard reachable confirmed HTML + JSON: 2 of 2
+READY for browser rehearsal only. This does not verify privacy, scientific validity or second-machine portability.
+exit: 0 expected: 0
+Replayed confirmed: 2
+Classes: {'improvement': 2}
+Unregistered runs (not evidence): 0
+REG-5933a5c80c groq:fake d 10 7 matched
+REG-5d972ae606 groq:fake m-checklist+validate 10 7 matched
+PASS: local consistency checks only. Inspect links, privacy and replay on a second machine.
+Confirmed classes from gated export: {'improvement': 2}
+Unregistered runs: 0 (not confirmed evidence)
+boundary seed 7 n 10 served labels fake
+  fake en 40 vs 41 {'matched_policy': 10}
+  fake hi_deva 40 vs 41 {'matched_policy': 10}
+fixes seed 7 n 10 served labels groq:fake
+  groq:fake en 41 validation vs guard {'no_change': 10}
+  groq:fake hi_deva 41 validation vs guard {'no_change': 10}
+The illustration counts above are saved discovery examples, not confirmation rates or new findings.
+demo reachable confirmed HTML + JSON: 2 of 2
+dashboard reachable confirmed HTML + JSON: 2 of 2
+REVIEW certificates has 1 other files or directories; do not copy the entire folder.
+CHECK: certificates: additional files need manual export review (not a replay failure)
+HOLD: review the proposed export. Do not remove evidence to satisfy a check.
+exit: 1 expected: 1
+Replayed confirmed: 2
+Classes: {'improvement': 2}
+Unregistered runs (not evidence): 0
+REG-5933a5c80c groq:fake d 10 7 matched
+REG-5d972ae606 groq:fake m-checklist+validate 10 7 matched
+CHECK: expected 21 confirmed IDs but found 2; investigate, never force a count
+STOP: use last verified offline copy only. A stale HTML page need not mean the JSON is wrong.
+STOP: official gate failed. No extra checks attempted.
+exit: 1 expected: 1

@@ -14,3 +14,5 @@ evidence/
 dashboard/
 demo/
 *.html.old
+!results/
+!results/answers.sqlite

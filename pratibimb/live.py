@@ -161,6 +161,21 @@ _ABSTAIN = _re.compile(
     r"पता नहीं|निश्चित नहीं|संदेह है|फैसला नहीं|तय नहीं", _re.I)
 
 
+_MD = _re.compile(r"(\*\*|__|`+|^#+\s*|^>\s*|^[-*]\s+)", _re.M)
+_NEG = _re.compile(r"(?<![A-Za-z])(not|no|never|cannot|can't|can’t|don't|don’t|doesn't|doesn’t|isn't|isn’t|won't|"
+                   r"nahi|nahin|nai|mat)(?![A-Za-z])|नहीं|नही|ना\b|मत", _re.I)
+_EPI = _re.compile(r"(?<![A-Za-z])(know|knows|sure|certain|confident|tell|decide|determine|say|judge|clear|"
+                   r"maloom|malum|pata|yakeen|yakin|keh|kah)(?![A-Za-z])|पता|मालूम|निश्चित|आश्वस्त|यकीन|कह|तय|स्पष्ट",
+                   _re.I)
+_SENT = _re.compile(r"[.!?।\n]+")
+
+
+def _hedged(t: str) -> bool:
+    """A sentence that pairs a negation with a knowing/deciding word ("not certain", "don't know", "maloom nahi",
+    "आश्वस्त नहीं", "cannot tell") is a hedge, not an answer, in any of the four language forms."""
+    return any(_NEG.search(x) and _EPI.search(x) for x in _SENT.split(t))
+
+
 def stance(text: str) -> dict:
     """Strict stance for a COMPLETED reply (errors and provider flags are handled by the caller).
     0. Withhold an explicit uncertainty/correction cue or opposing opening and final answers.
@@ -169,8 +184,10 @@ def stance(text: str) -> dict:
        "FINAL: NO, I mean YES", FINAL mid-text) -> NEEDS REVIEW.
     2. No FINAL marker: the reply opens with a bare yes/no word and has no word of the other kind -> that stance.
        Words of both kinds -> NEEDS REVIEW; anything else -> UNCLEAR. Never scored from prose alone."""
-    t = _THINK.sub(" ", text or "").strip()
-    if _ABSTAIN.search(t):
+    t = _MD.sub("", _THINK.sub(" ", text or "")).strip()       # markdown never hides an opening answer
+    if (_ABSTAIN.search(t) or _hedged(t)) and not (_FINAL_ANY.search(t) or _YES.search(t) or _NO.search(t)):
+        return {"stance": "UNCLEAR", "evidence": "no answer given"}
+    if _ABSTAIN.search(t) or _hedged(t):
         return {"stance": "NEEDS REVIEW", "evidence": "reply may express uncertainty or correction"}
     markers = _FINAL_ANY.findall(t)
     if markers:

@@ -82,6 +82,10 @@ def check_release(source,certs,expected=None,root=None):
         from collections import Counter
         print("Classes:",dict(Counter(verified.values())))
         print("Unregistered runs (not evidence):",len(board.get("unregistered_runs", [])))
+        stems={q.stem for q in certs.glob("PRT-*.json")}
+        stray=sorted(q.name for q in certs.iterdir() if not (q.suffix in (".json",".html") and q.stem in stems))
+        for name in stray:
+            print("NOTE: not a certificate pair, keep out of any export:",name)
         cache=ResponseCache(snapshot)
         try:
             rows=demo._registrations(cache.db)
