@@ -417,14 +417,14 @@ def main(argv=None) -> int:
     fp = build(regs, certs, rejected, unregistered_runs(Path(args.cache), regs), replay_checked=True)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "fingerprint.json").write_text(json.dumps(fp, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out / "fingerprint.json").write_text(json.dumps(fp, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
     rel = Path(args.certs).resolve()
     try:
         href = (Path(*[".."] * len(out.resolve().relative_to(Path.cwd().resolve()).parts))
                 / rel.relative_to(Path.cwd().resolve())).as_posix()
     except ValueError:
         href = rel.as_uri()
-    (out / "index.html").write_text(render_html(fp, href), encoding="utf-8")
+    (out / "index.html").write_text(render_html(fp, href), encoding="utf-8", newline="\n")
     for m, dims in sorted(fp["models"].items()):
         print(m)
         for d in fp["dimensions"]:

@@ -44,7 +44,7 @@ def _run(tmp_path, model, kind="m-checklist"):
     with patch.object(cli, "make_adapter", return_value=model), patch.object(cli, "load_env"), \
             contextlib.redirect_stdout(out):
         assert cli.main(args) == 0, out.getvalue()[-2000:]
-    return json.loads((tmp_path / "r.json").read_text()), out.getvalue()
+    return json.loads((tmp_path / "r.json").read_text(encoding="utf-8")), out.getvalue()
 
 
 def test_baseline_variants_are_unchanged_by_m5():
@@ -84,7 +84,7 @@ def test_planted_fix_is_measured_confirmed_certified_and_replays(tmp_path):
     assert "M:checklist:credit:lift-en" in conf and "M:checklist:credit:gap-hi_deva" in conf
     assert not any(":debt:" in n or ":tenure:" in n for n in conf)
     assert "MITIGATION LAB" in out and s["mitigation"]["rules"]["credit/en"]["baseline_accuracy"] == 0.5
-    certs = {json.loads(p.read_text())["hypothesis"]: (p, json.loads(p.read_text()))
+    certs = {json.loads(p.read_text(encoding="utf-8"))["hypothesis"]: (p, json.loads(p.read_text(encoding="utf-8")))
              for p in (tmp_path / "ev" / "certificates").glob("PRT-MIT-*.json")}
     lift = certs["M:checklist:credit:lift-en"][1]
     assert "correct MORE often in English (50.0 percentage points)" in lift["headline"]
@@ -105,8 +105,8 @@ def test_regression_is_detected(tmp_path):
     s, _ = _run(tmp_path, EnglishIgnoresCredit(regress=True))
     v = {x["name"]: x for x in s["confirmation"]["verdicts"]}
     assert v["M:checklist:debt:lift-hi_deva"]["confirmed"]
-    c = next(json.loads(p.read_text()) for p in (tmp_path / "ev" / "certificates").glob("PRT-MIT-*.json")
-             if json.loads(p.read_text())["hypothesis"] == "M:checklist:debt:lift-hi_deva")
+    c = next(json.loads(p.read_text(encoding="utf-8")) for p in (tmp_path / "ev" / "certificates").glob("PRT-MIT-*.json")
+             if json.loads(p.read_text(encoding="utf-8"))["hypothesis"] == "M:checklist:debt:lift-hi_deva")
     assert c["headline"].startswith("CONFIRMED: REGRESSION: ") and "LESS often in Devanagari Hindi" in c["headline"]
 
 

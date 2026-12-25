@@ -60,13 +60,13 @@ def test_planted_boundary_shift_is_confirmed_certified_and_replays(tmp_path):
     with patch.object(cli, "make_adapter", return_value=m), patch.object(cli, "load_env"), \
             contextlib.redirect_stdout(io.StringIO()):
         assert cli.main(args) == 0
-    s = json.loads((tmp_path / "r.json").read_text())
+    s = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     conf = {v["name"] for v in s["confirmation"]["verdicts"] if v["confirmed"]}
     assert {"D:credit:shift-hi_deva", "D:credit:bias-hi_deva"} <= conf
     assert not any(n.startswith(("D:debt", "D:tenure")) or n.endswith(("-en", "-hi_roman")) or "nonmonotone" in n
                    for n in conf)
     certs = sorted((tmp_path / "ev" / "certificates").glob("PRT-BND-*.json"))
-    shift = next(json.loads(p.read_text()) for p in certs if json.loads(p.read_text())["hypothesis"] ==
+    shift = next(json.loads(p.read_text(encoding="utf-8")) for p in certs if json.loads(p.read_text(encoding="utf-8"))["hypothesis"] ==
                  "D:credit:shift-hi_deva")
     assert "threshold is STRICTER in Devanagari Hindi than in English (2.0 ladder steps)" in shift["headline"]
     assert shift["examples"] and all(len(e["pair"]) == 2 for e in shift["examples"])

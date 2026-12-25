@@ -533,7 +533,7 @@ def main(argv=None) -> int:
                 / certs.relative_to(Path.cwd().resolve())).as_posix()
     except ValueError:
         href = certs.as_uri()
-    (out / "index.html").write_text(render(data, href), encoding="utf-8")
+    (out / "index.html").write_text(render(data, href), encoding="utf-8", newline="\n")
     b = data["boundary"]
     print(f"boundary: {len(b['models']) if b else 0} model(s), {len(b['applicants']) if b else 0} applicants; "
           f"fixes: {'yes' if data['fixes'] else 'no'}; certificates: {len(data['certificates'])}")

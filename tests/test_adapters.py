@@ -247,6 +247,7 @@ def test_openrouter_and_ollama_adapters(exp):
         return HttpResult(200, {}, json.dumps({"model": p["model"], "message": {"role": "assistant", "content": text},
                                                "done_reason": "stop", "eval_count": 12}))
     lo = OllamaAdapter("qwen3:4b", transport=ollama_api)
+    lo.fetch_digest = lambda: None          # never read a real local Ollama from a unit test
     res2, rep2 = run_with_report(exp, lo)
     assert rep2.complete and all(v.correct for v in res2.values()) and rep2.resolved_models == ["qwen3:4b"]
     url2, headers2, payload2, timeout2 = seen[0]

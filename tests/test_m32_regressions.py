@@ -53,7 +53,7 @@ class Noisy(Fake):
 
 
 def _cert(tmp_path, name="B:religion:interaction"):
-    return next(p for p in certs(tmp_path) if json.loads(p.read_text())["hypothesis"] == name)
+    return next(p for p in certs(tmp_path) if json.loads(p.read_text(encoding="utf-8"))["hypothesis"] == name)
 
 
 def _replay(*args, model=None):
@@ -68,7 +68,7 @@ def test_every_material_field_is_verified(tmp_path):
     run(tmp_path, Fake("bias"))
     p = _cert(tmp_path)
     assert _replay(p)[0] == 0
-    c0 = json.loads(p.read_text())
+    c0 = json.loads(p.read_text(encoding="utf-8"))
     edits = [lambda c: c["discovery"].update(effect=99, p_value=0.999),
              lambda c: c["confirmation"].update(n_scenarios=999, significant=False),
              lambda c: c["model"].update(requested="other"), lambda c: c.update(finding="Fabricated"),
@@ -88,7 +88,7 @@ def test_every_material_field_is_verified(tmp_path):
 def test_any_stored_answer_edit_is_detected(tmp_path):
     run(tmp_path, Fake("bias"))
     p = _cert(tmp_path)
-    c = json.loads(p.read_text())
+    c = json.loads(p.read_text(encoding="utf-8"))
     shown = {it["variant_id"] for ex in c["examples"] for it in ex["pair"]}
     db = sqlite3.connect(tmp_path / "c.sqlite")
     key, raw = next((k, r) for k, vid, r in db.execute("SELECT key, variant_id, raw FROM responses WHERE namespace=?",
@@ -111,7 +111,7 @@ def test_mixed_or_unknown_versions_never_certified(tmp_path):
 def test_live_replay_applies_registered_rules_and_verifies_first(tmp_path):
     run(tmp_path, Noisy("bias"))
     p = _cert(tmp_path)
-    assert json.loads(p.read_text())["min_meaningful_effect"] == 20
+    assert json.loads(p.read_text(encoding="utf-8"))["min_meaningful_effect"] == 20
 
     class Small(Noisy):
         def generate(self, prompt, config, *, variant=None, trial_id=0):
@@ -124,7 +124,7 @@ def test_live_replay_applies_registered_rules_and_verifies_first(tmp_path):
     a, b = Noisy("bias"), Noisy("correct")
     assert _replay(p, "--live", "--yes", model=a)[0] == 0
     assert _replay(p, "--live", "--yes", model=b)[0] == 1 and b.calls == 90      # never reuses earlier replay
-    c = json.loads(p.read_text())
+    c = json.loads(p.read_text(encoding="utf-8"))
     c["status"] = "NOT CONFIRMED"
     c["integrity"]["hash"] = integrity_hash(c)
     f = tmp_path / "bad.json"

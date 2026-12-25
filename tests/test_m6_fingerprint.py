@@ -29,7 +29,7 @@ def test_real_run_is_counted_once_and_tampering_or_copies_are_rejected(tmp_path,
     assert all(f["replay_verified"] for t in m["tests"] for f in t["findings"])
     first = sorted(certs.glob("PRT-MIT-*.json"))[0]
     shutil.copy(first, certs / "PRT-MIT-00000000.json")                      # renamed copy
-    c = json.loads(first.read_text())
+    c = json.loads(first.read_text(encoding="utf-8"))
     c["confirmation"]["effect"] = 0.9                                         # edited, checksum updated
     c["integrity"]["hash"] = integrity_hash(c)
     first.write_text(json.dumps(c))

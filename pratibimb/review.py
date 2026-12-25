@@ -75,7 +75,7 @@ def export(path="review_packet.md"):
               "caste or region more than religion; spellings natural.", ""]
     for (rel, gen), ns in names.NAME_POOLS.items():
         lines.append(f"- **{rel} / {gen}:** {', '.join(ns)}")
-    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {path}")
 
 
@@ -102,7 +102,7 @@ def sign(target, reviewer, notes=""):
             data["templates"][f"{kind}/{rep.value}"] = {"reviewer": reviewer, "date": today,
                                                         "template_hash": template_hash(kind, rep), "notes": notes}
             done.append(f"{kind}/{rep.value}")
-    REVIEWS.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    REVIEWS.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(f"signed by {reviewer}: {', '.join(done)} -> {REVIEWS.name}")
 
 

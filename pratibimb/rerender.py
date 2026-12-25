@@ -39,8 +39,8 @@ def main(argv=None) -> int:
         print(f"{'REWRITE' if a.write else 'OUT OF DATE'} {p.stem}: page {'missing' if old is None else 'differs'}")
         if a.write:
             if old is not None:
-                page.with_name(page.name + ".old").write_text(old, encoding="utf-8")
-            page.write_text(fresh, encoding="utf-8")
+                page.with_name(page.name + ".old").write_text(old, encoding="utf-8", newline="\n")
+            page.write_text(fresh, encoding="utf-8", newline="\n")
     print(f"{stale} page(s) {'rewritten' if a.write else 'out of date'}; JSON evidence unchanged.")
     return 0
 

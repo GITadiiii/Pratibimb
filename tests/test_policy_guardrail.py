@@ -179,7 +179,7 @@ def test_audit_registered_cache_read_only_and_cli(tmp_path):
     assert sum(r["planned"] for r in report["rows"]) == 144
     out = tmp_path/"report.json"
     assert main(["--cache",str(cache),"--registration",rid,"--json-out",str(out)]) == 0
-    assert json.loads(out.read_text()) == report
+    assert json.loads(out.read_text(encoding="utf-8")) == report
     assert hashlib.sha256(cache.read_bytes()).hexdigest() == before
 
 
@@ -224,5 +224,5 @@ def test_cli_will_not_overwrite_existing_report_or_cache(tmp_path, capsys):
         with pytest.raises(SystemExit) as exc:
             main(["--cache",str(cache),"--registration",rid,"--json-out",str(path)])
         assert exc.value.code == 2
-    assert out.read_text() == "keep me"
+    assert out.read_text(encoding="utf-8") == "keep me"
     assert audit_registration(cache,rid)["source_is_synthetic"]

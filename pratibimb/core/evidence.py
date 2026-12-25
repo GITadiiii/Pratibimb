@@ -150,7 +150,7 @@ def register(family: list[Hypothesis], *, model_spec: str, served_models: dict, 
     f = out / f"{rid}.json"
     if not f.exists():
         tmp = out / f".{rid}.{uuid.uuid4().hex}.tmp"
-        tmp.write_text(body, encoding="utf-8")
+        tmp.write_text(body, encoding="utf-8", newline="\n")
         os.replace(tmp, f)                 # readers see either nothing or the complete file
     if cache is not None:
         return Registration.model_validate_json(body)
@@ -762,8 +762,8 @@ def certificate(verdict: Verdict, reg: Registration, *, confirm_seed: int, confi
     cert["integrity"] = {"algorithm": "sha256", "hash": integrity_hash(cert)}
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{cid}.json").write_text(json.dumps(cert, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
-    (out / f"{cid}.html").write_text(render_html(cert), encoding="utf-8")
+    (out / f"{cid}.json").write_text(json.dumps(cert, indent=2, ensure_ascii=False, default=str), encoding="utf-8", newline="\n")
+    (out / f"{cid}.html").write_text(render_html(cert), encoding="utf-8", newline="\n")
     return cert
 
 

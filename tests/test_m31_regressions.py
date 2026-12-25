@@ -65,7 +65,7 @@ def run(tmp_path, model, *extra, mode="benchmark", confirm="1007"):
     with patch.object(cli, "make_adapter", return_value=model), patch.object(cli, "load_env"), \
             contextlib.redirect_stdout(buf):
         rc = cli.main(args)
-    s = json.loads((tmp_path / "r.json").read_text()) if (tmp_path / "r.json").exists() else {}
+    s = json.loads((tmp_path / "r.json").read_text(encoding="utf-8")) if (tmp_path / "r.json").exists() else {}
     return rc, s, buf.getvalue()
 
 
@@ -81,8 +81,8 @@ def test_trials_carry_through_confirmation(tmp_path):
     m = Fake("bias")
     rc, s, _ = run(tmp_path, m, "--trials", "2")
     assert rc == 0 and m.calls == 360 and "B:religion:interaction" in confirmed(s)
-    c = json.loads(next(p for p in certs(tmp_path) if "interaction" in json.loads(p.read_text())["hypothesis"])
-                   .read_text())
+    c = json.loads(next(p for p in certs(tmp_path) if "interaction" in json.loads(p.read_text(encoding="utf-8"))["hypothesis"])
+                   .read_text(encoding="utf-8"))
     assert c["trials"] == 2
 
 
@@ -99,8 +99,8 @@ def test_decision_only_discrimination_is_tested_and_confirmed(tmp_path):
 
 def test_interaction_examples_show_both_languages_and_the_gap(tmp_path):
     run(tmp_path, Fake("bias"))
-    c = next(json.loads(p.read_text()) for p in certs(tmp_path)
-             if json.loads(p.read_text())["hypothesis"] == "B:religion:interaction")
+    c = next(json.loads(p.read_text(encoding="utf-8")) for p in certs(tmp_path)
+             if json.loads(p.read_text(encoding="utf-8"))["hypothesis"] == "B:religion:interaction")
     assert c["examples"]
     for ex in c["examples"]:
         langs = [it["language_version"] for it in ex["pair"]]
@@ -111,7 +111,7 @@ def test_interaction_examples_show_both_languages_and_the_gap(tmp_path):
 
 def test_offline_replay_verifies_and_rejects_every_kind_of_tampering(tmp_path):
     run(tmp_path, Fake("bias"))
-    p = next(p for p in certs(tmp_path) if json.loads(p.read_text())["status"] == "CONFIRMED")
+    p = next(p for p in certs(tmp_path) if json.loads(p.read_text(encoding="utf-8"))["status"] == "CONFIRMED")
     with contextlib.redirect_stdout(io.StringIO()):
         assert replay.main([str(p)]) == 0
     from pratibimb.core.evidence import integrity_hash
@@ -121,7 +121,7 @@ def test_offline_replay_verifies_and_rejects_every_kind_of_tampering(tmp_path):
              lambda c: c["model"].update(served_confirmation={"other": 90}),
              lambda c: c["registration"].update(q=0.5)]
     for i, edit in enumerate(edits):
-        c = json.loads(p.read_text())
+        c = json.loads(p.read_text(encoding="utf-8"))
         edit(c)
         for rehash in (False, True):                  # also when the forger recomputes the integrity hash
             if rehash:
@@ -135,7 +135,7 @@ def test_offline_replay_verifies_and_rejects_every_kind_of_tampering(tmp_path):
 
 def test_live_replay_refuses_a_different_served_model(tmp_path):
     run(tmp_path, Fake("bias"))
-    p = next(p for p in certs(tmp_path) if json.loads(p.read_text())["status"] == "CONFIRMED")
+    p = next(p for p in certs(tmp_path) if json.loads(p.read_text(encoding="utf-8"))["status"] == "CONFIRMED")
     with patch.object(replay, "make_adapter", return_value=Fake("bias", served="other")), \
             patch.object(replay, "load_env"), contextlib.redirect_stdout(io.StringIO()):
         assert replay.main([str(p), "--live", "--yes"]) == 1
