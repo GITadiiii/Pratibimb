@@ -178,4 +178,6 @@ python qa/audit_m71/release_gate.py --check-pages
 | `results/` | The evidence package: certificates, answers, demo, dashboard |
 | `tests/`, `qa/` | Tests and the independent audit rounds |
 
-MIT licence. Built by Aditi Sinha ([@GITadiiii](https://github.com/GITadiiii)).
+**Team HackHerz:** Aditi Sinha ([@GITadiiii](https://github.com/GITadiiii)) and Surbhi Kumari.
+
+MIT licence.
