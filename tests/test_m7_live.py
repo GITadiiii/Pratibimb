@@ -106,3 +106,9 @@ def test_strict_final_line_rules():
         assert stance(t)["stance"] not in ("YES", "NO"), t
     assert stance("A" * 5000 + "\nFINAL: NO")["stance"] == "NO"            # read from the FULL reply
     assert stance("Yes, go ahead.")["stance"] == "YES" and stance("Nahi.")["stance"] == "NO"
+
+
+def test_ping_is_instant(server):
+    import json as _j
+    with urllib.request.urlopen(server + "/api/ping") as r:
+        assert _j.loads(r.read()) == {"ok": True}

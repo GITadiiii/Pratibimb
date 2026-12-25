@@ -301,6 +301,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         if self.path in ("/", "/index.html"):
             return self._send(200, PAGE, "text/html")
+        if self.path == "/api/ping":       # instant "is the Live Mirror running?" check for the demo page
+            return self._send(200, {"ok": True})
         if self.path == "/api/models":
             return self._send(200, list_models())
         if self.path.startswith(("/demo", "/dashboard", "/evidence")):
